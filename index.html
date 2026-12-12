@@ -249,34 +249,76 @@ nav a:hover{
 
 .mobile-menu{
     display:none;
-    font-size:24px;
+    width:44px;
+    height:44px;
+    align-items:center;
+    justify-content:center;
+    border:1px solid rgba(255,255,255,.12);
+    border-radius:13px;
+    background:rgba(255,255,255,.045);
+    color:#315273;
+    font-size:20px;
     cursor:pointer;
+    transition:transform .2s ease,background-color .2s ease,border-color .2s ease;
+}
+
+.mobile-menu:active{
+    transform:scale(.95);
 }
 
 .mobile-nav{
     position:fixed;
     top:78px;
-    left:0;
-    right:0;
-    z-index:999;
+    left:16px;
+    right:16px;
+    z-index:1001;
     display:none;
+    max-height:calc(100vh - 92px);
+    max-height:calc(100dvh - 92px);
+    overflow-y:auto;
     padding:15px 20px 22px;
-    background:rgba(2,9,20,.98);
+    background:rgba(255,255,255,.98);
     backdrop-filter:blur(20px);
-    border-bottom:1px solid rgba(255,255,255,.08);
+    border:1px solid rgba(226,234,245,.95);
+    border-radius:0 0 20px 20px;
+    box-shadow:0 20px 45px rgba(21,69,137,.14);
+    opacity:0;
+    visibility:hidden;
+    pointer-events:none;
+    transform:translateY(-10px);
+    transition:opacity .22s ease,transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s linear .22s;
 }
 
 .mobile-nav.active{
-    display:block;
+    opacity:1;
+    visibility:visible;
+    pointer-events:auto;
+    transform:translateY(0);
+    transition-delay:0s;
 }
 
 .mobile-nav a{
     display:block;
-    padding:14px 5px;
-    color:#c4d4e9;
-    border-bottom:1px solid rgba(255,255,255,.05);
+    padding:14px 8px;
+    color:#45617f;
+    border-bottom:1px solid rgba(226,234,245,.72);
+    border-radius:8px;
     font-size:14px;
     font-weight:600;
+    transition:color .18s ease,background-color .18s ease,padding-left .18s ease;
+}
+
+.mobile-nav a:not(.btn):hover,
+.mobile-nav a:not(.btn):focus-visible{
+    color:#0753b8;
+    background:#f3f8ff;
+    padding-left:12px;
+}
+
+.mobile-menu:focus-visible,
+.mobile-nav a:focus-visible{
+    outline:3px solid rgba(8,103,232,.28);
+    outline-offset:2px;
 }
 
 .mobile-buttons{
@@ -993,8 +1035,9 @@ footer{
 
 .reveal{
     opacity:0;
-    transform:translateY(25px);
-    transition:opacity .7s ease,transform .7s ease;
+    transform:translateY(22px);
+    transition:opacity .65s cubic-bezier(.2,.8,.2,1),transform .65s cubic-bezier(.2,.8,.2,1);
+    transition-delay:var(--reveal-delay,0ms);
 }
 
 .reveal.visible{
@@ -1033,6 +1076,10 @@ footer{
     }
 
     .mobile-menu{
+        display:flex;
+    }
+
+    .mobile-nav{
         display:block;
     }
 
@@ -1111,8 +1158,8 @@ footer{
 
     .mobile-nav{
         top:68px;
-        max-height:calc(100vh - 68px);
-        overflow-y:auto;
+        max-height:calc(100vh - 80px);
+        max-height:calc(100dvh - 80px);
     }
 
     .hero{
@@ -1499,6 +1546,24 @@ footer{
         grid-template-columns:1fr 1fr;
     }
 }
+
+@media (hover:none){
+    .btn-primary:hover,
+    .service-card:hover,
+    .platform:hover,
+    .feature:hover,
+    .social:hover,
+    .float-btn:hover{
+        transform:none;
+    }
+}
+
+@media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto !important}
+    .reveal{opacity:1;transform:none;transition:none}
+    .mobile-nav,.mobile-menu{transition:none}
+    .particle,.logo-orbit::before,.logo-orbit::after,.logo-card,.orbit-icon,.live-dot{animation:none !important}
+}
 </style>
     <link rel="stylesheet" href="css/light-theme.css">
 </head>
@@ -1550,14 +1615,14 @@ Register
 </a>
 </div>
 
-<div class="mobile-menu" onclick="toggleMobileMenu()">
-<i class="fa-solid fa-bars"></i>
-</div>
+<button class="mobile-menu" id="mobileMenuToggle" type="button" aria-label="Open navigation menu" aria-controls="mobileNav" aria-expanded="false">
+<i class="fa-solid fa-bars" aria-hidden="true"></i>
+</button>
 
 </div>
 </header>
 
-<div class="mobile-nav" id="mobileNav">
+<div class="mobile-nav" id="mobileNav" aria-hidden="true">
 
 <a href="#home" onclick="closeMobileMenu()">Home</a>
 <a href="#services" onclick="closeMobileMenu()">Services</a>
@@ -2114,13 +2179,45 @@ We Buy Emails • Digital Services • Social Media
 </button>
 
 <script>
+const mobileNav=document.getElementById("mobileNav");
+const mobileMenuButton=document.getElementById("mobileMenuToggle");
+const mobileMenuIcon=mobileMenuButton.querySelector("i");
+
+function setMobileMenuOpen(open,{restoreFocus=false}={}){
+    const isOpen=Boolean(open);
+    mobileNav.classList.toggle("active",isOpen);
+    mobileNav.setAttribute("aria-hidden",String(!isOpen));
+    mobileMenuButton.setAttribute("aria-expanded",String(isOpen));
+    mobileMenuButton.setAttribute("aria-label",isOpen?"Close navigation menu":"Open navigation menu");
+    mobileMenuIcon.classList.toggle("fa-bars",!isOpen);
+    mobileMenuIcon.classList.toggle("fa-xmark",isOpen);
+
+    if(restoreFocus){
+        requestAnimationFrame(()=>mobileMenuButton.focus({preventScroll:true}));
+    }
+}
+
 function toggleMobileMenu(){
-    document.getElementById("mobileNav").classList.toggle("active");
+    setMobileMenuOpen(!mobileNav.classList.contains("active"));
 }
 
 function closeMobileMenu(){
-    document.getElementById("mobileNav").classList.remove("active");
+    setMobileMenuOpen(false);
 }
+
+mobileMenuButton.addEventListener("click",toggleMobileMenu);
+
+document.addEventListener("keydown",event=>{
+    if(event.key==="Escape"&&mobileNav.classList.contains("active")){
+        setMobileMenuOpen(false,{restoreFocus:true});
+    }
+});
+
+document.addEventListener("click",event=>{
+    if(mobileNav.classList.contains("active")&&!mobileNav.contains(event.target)&&!mobileMenuButton.contains(event.target)){
+        closeMobileMenu();
+    }
+});
 
 const scrollTop=document.getElementById("scrollTop");
 
@@ -2130,31 +2227,41 @@ window.addEventListener("scroll",()=>{
     }else{
         scrollTop.classList.remove("show");
     }
-});
+},{passive:true});
 
-const observer=new IntersectionObserver(entries=>{
-    entries.forEach(entry=>{
-        if(entry.isIntersecting){
-            entry.target.classList.add("visible");
-            observer.unobserve(entry.target);
-        }
+const reduceMotion=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+document.querySelectorAll(".services-grid,.platforms,.feature-grid").forEach(group=>{
+    group.querySelectorAll(".reveal").forEach((element,index)=>{
+        element.style.setProperty("--reveal-delay",`${Math.min(index,4)*55}ms`);
     });
-},{threshold:.1});
-
-document.querySelectorAll(".reveal").forEach(element=>{
-    observer.observe(element);
 });
+
+const revealTargets=[...document.querySelectorAll(".reveal")];
+if(reduceMotion||!("IntersectionObserver" in window)){
+    revealTargets.forEach(element=>element.classList.add("visible"));
+}else{
+    const observer=new IntersectionObserver(entries=>{
+        entries.forEach(entry=>{
+            if(entry.isIntersecting){
+                entry.target.classList.add("visible");
+                observer.unobserve(entry.target);
+            }
+        });
+    },{threshold:.08,rootMargin:"0px 0px -36px 0px"});
+
+    revealTargets.forEach(element=>observer.observe(element));
+}
 
 window.addEventListener("resize",()=>{
-    if(window.innerWidth>900){
-        document.getElementById("mobileNav").classList.remove("active");
-    }
-});
+    if(window.innerWidth>900) closeMobileMenu();
+},{passive:true});
 
 const hero=document.querySelector(".hero");
 const icons=document.querySelectorAll(".orbit-icon");
 
-if(hero && window.innerWidth>700){
+const supportsParallax=window.matchMedia("(hover: hover) and (pointer: fine)").matches&&!reduceMotion;
+if(hero&&supportsParallax){
 
     hero.addEventListener("mousemove",event=>{
 
@@ -2172,7 +2279,7 @@ if(hero && window.innerWidth>700){
 
         });
 
-    });
+    },{passive:true});
 
     hero.addEventListener("mouseleave",()=>{
 
@@ -2184,9 +2291,11 @@ if(hero && window.innerWidth>700){
     });
 }
 
-document.querySelectorAll(".particle").forEach((particle,index)=>{
-    particle.style.animationDelay=`${index*1.3}s`;
-});
+if(!reduceMotion){
+    document.querySelectorAll(".particle").forEach((particle,index)=>{
+        particle.style.animationDelay=`${index*1.3}s`;
+    });
+}
 </script>
 
 <script type="module">

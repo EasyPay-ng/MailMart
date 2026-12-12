@@ -19,6 +19,32 @@ let application = null;
 let listingsStarted = false;
 let applicationLoaded = false;
 
+function mountScrollReveals() {
+  if (!window.matchMedia || window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
+
+  document.querySelectorAll("[data-reveal-group]").forEach((group) => {
+    [...group.children].filter((child) => child.hasAttribute("data-reveal")).forEach((child, index) => {
+      child.style.setProperty("--reveal-delay", `${Math.min(index, 4) * 55}ms`);
+    });
+  });
+
+  const targets = [...document.querySelectorAll(".referral-page [data-reveal]")];
+  if (!targets.length) return;
+  document.documentElement.classList.add("referral-motion-ready");
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add("reveal-visible");
+      observer.unobserve(entry.target);
+    });
+  }, { threshold: 0.08, rootMargin: "0px 0px -28px 0px" });
+
+  targets.forEach((target) => observer.observe(target));
+}
+
+mountScrollReveals();
+
 onAuthStateChanged(auth, async (user) => {
   if (!user) { location.href = "login.html"; return; }
   currentUser = user;
