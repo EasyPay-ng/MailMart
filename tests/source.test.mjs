@@ -80,6 +80,12 @@ test("member referral claims avoid a missing composite index and sort newest-fir
   assert.match(rewards, /if \(!all\) claims\.sort\(\(a, b\) => timestampMillis\(b\.createdAt\) - timestampMillis\(a\.createdAt\)\)/);
 });
 
+test("member invitation feed avoids a missing composite index and stays newest-first", async () => {
+  const referrals = await fs.readFile(path.join(root, "js/referrals.js"), "utf8");
+  assert.match(referrals, /query\(collection\(db, REFERRALS\), where\("referrerUid", "==", uid\)\)/);
+  assert.match(referrals, /referrals\.sort\(\(a, b\) => timestampMillis\(b\.joinedAt\) - timestampMillis\(a\.joinedAt\)\)/);
+});
+
 test("new referral query has a deployable composite index and frontend has entry points", async () => {
   const indexes = JSON.parse(await fs.readFile(path.join(root, "firestore.indexes.json"), "utf8")).indexes;
   assert.ok(indexes.some((index) => index.collectionGroup === "referrals" &&
