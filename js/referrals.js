@@ -136,8 +136,13 @@ export async function ensureReferralCode(user) {
 
 export function watchMyReferrals(onRows, onError = console.error) {
   const uid = requireUser().uid;
-  return onSnapshot(query(collection(db, REFERRALS), where("referrerUid", "==", uid), orderBy("joinedAt", "desc")),
-    (snap) => onRows(rows(snap)), onError);
+  // Keep the member query on the automatically maintained equality index.
+  // Existing deployments may not have the optional composite index provisioned.
+  return onSnapshot(query(collection(db, REFERRALS), where("referrerUid", "==", uid)), (snap) => {
+    const referrals = rows(snap);
+    referrals.sort((a, b) => timestampMillis(b.joinedAt) - timestampMillis(a.joinedAt));
+    onRows(referrals);
+  }, onError);
 }
 export function watchMyAffiliateApplication(onValue, onError = console.error) {
   return onSnapshot(doc(db, AFFILIATE_APPLICATIONS, requireUser().uid),
@@ -148,6 +153,13 @@ export function watchAffiliateApplications(onRows, onError = console.error) {
     (snap) => onRows(rows(snap)), onError);
 }
 function rows(snap) { return snap.docs.map((d) => ({ id: d.id, ...d.data() })); }
+function timestampMillis(value) {
+  if (typeof value?.toMillis === "function") return value.toMillis();
+  if (typeof value?.toDate === "function") return value.toDate().getTime();
+  if (value instanceof Date) return value.getTime();
+  const parsed = new Date(value || 0).getTime();
+  return Number.isFinite(parsed) ? parsed : 0;
+}
 function requireUser() {
   if (!auth.currentUser) throw new Error("Sign in to continue.");
   return auth.currentUser;
