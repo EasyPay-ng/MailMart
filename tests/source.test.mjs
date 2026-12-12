@@ -44,6 +44,42 @@ test("new page scripts have real DOM targets and local entry points", async () =
   }
 });
 
+test("mobile workspace drawers stay above their scrim and expose accessible controls", async () => {
+  const sidebarCss = await fs.readFile(path.join(root, "css/mobile-sidebar.css"), "utf8");
+  assert.match(sidebarCss, /\.nav-backdrop\s*\{[\s\S]*?z-index:\s*2/);
+  assert.match(sidebarCss, /\.sidebar\s*\{[\s\S]*?z-index:\s*3\s*!important/);
+  assert.match(sidebarCss, /body\.nav-open::after\s*\{[\s\S]*?content:\s*none/);
+
+  for (const page of ["dashboard", "admin", "admin-email", "email-sale"]) {
+    const html = await fs.readFile(path.join(root, page + ".html"), "utf8");
+    assert.match(html, /id="navBackdrop"[^>]*tabindex="-1"/, page + " backdrop");
+    assert.match(html, /id="sideMenu"/, page + " drawer");
+    assert.match(html, /aria-controls="sideMenu"/, page + " toggle");
+    assert.match(html, /css\/mobile-sidebar\.css/, page + " styles");
+    assert.match(html, /mountMobileSidebar\(\)/, page + " behavior");
+    assert.doesNotMatch(html, /body\.nav-open::after/, page + " legacy scrim");
+  }
+});
+
+test("member referral presentation keeps reward numbering and motion fallbacks correct", async () => {
+  const html = await fs.readFile(path.join(root, "referrals.html"), "utf8");
+  const steps = ["01 / EMAIL REFERRALS", "02 / GOODS REFERRALS", "03 / AFFILIATE SALES", "04 / LIFETIME COMMISSION"];
+  const positions = steps.map((step) => html.indexOf(step));
+  assert.ok(positions.every((position) => position >= 0));
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
+  assert.match(html, /aria-label="Your invitations; swipe horizontally to view all columns"/);
+
+  const pageScript = await fs.readFile(path.join(root, "js/referrals-page.js"), "utf8");
+  assert.match(pageScript, /prefers-reduced-motion: reduce/);
+  assert.match(pageScript, /IntersectionObserver/);
+});
+
+test("member referral claims avoid a missing composite index and sort newest-first locally", async () => {
+  const rewards = await fs.readFile(path.join(root, "js/referral-rewards.js"), "utf8");
+  assert.match(rewards, /const q = all \? query\(base, orderBy\("createdAt", "desc"\)\)\s*: query\(base, where\("uid", "==", auth\.currentUser\.uid\)\);/);
+  assert.match(rewards, /if \(!all\) claims\.sort\(\(a, b\) => timestampMillis\(b\.createdAt\) - timestampMillis\(a\.createdAt\)\)/);
+});
+
 test("new referral query has a deployable composite index and frontend has entry points", async () => {
   const indexes = JSON.parse(await fs.readFile(path.join(root, "firestore.indexes.json"), "utf8")).indexes;
   assert.ok(indexes.some((index) => index.collectionGroup === "referrals" &&

@@ -757,21 +757,6 @@ body::before{
 
 @media(max-width:860px){
     .shell{ grid-template-columns:1fr; }
-    .sidebar{
-        position:fixed;
-        z-index:40;
-        width:255px;
-        transform:translateX(-100%);
-        transition:transform .3s ease;
-    }
-    body.nav-open .sidebar{ transform:translateX(0); }
-    body.nav-open::after{
-        content:"";
-        position:fixed;
-        inset:0;
-        z-index:39;
-        background:rgba(0,0,0,.55);
-    }
     .menu-toggle{ display:flex; align-items:center; justify-content:center; }
     .main{ padding:18px 16px 34px; }
 }
@@ -805,14 +790,16 @@ body::before{
 
 </style>
     <link rel="stylesheet" href="css/light-theme.css">
+    <link rel="stylesheet" href="css/mobile-sidebar.css">
 </head>
 
 <body class="mm-light-theme">
 
 <div class="shell" id="shell">
 
-    <!-- Sidebar -->
-    <aside class="sidebar">
+    <!-- Scrim and drawer share the shell stacking context so the drawer remains interactive. -->
+    <button class="nav-backdrop" id="navBackdrop" type="button" tabindex="-1" aria-label="Close navigation"></button>
+    <aside class="sidebar" id="sideMenu" aria-label="Main navigation">
 
         <div class="side-brand">
             <img class="side-logo"
@@ -877,7 +864,7 @@ body::before{
         <div class="topbar">
 
             <div class="head-left">
-                <button class="menu-toggle" id="menuToggle">☰</button>
+                <button type="button" class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="sideMenu" aria-label="Open navigation menu">☰</button>
                 <div>
                     <div class="page-title">Sell Your Email</div>
                     <div class="page-sub">Submit an email for sale. Our team verifies and buys it.</div>
@@ -1033,6 +1020,9 @@ body::before{
 import { auth, db, onAuthStateChanged, signOut, collection, addDoc, doc, getDocs, query, where, updateDoc, onSnapshot, arrayUnion, serverTimestamp, firestoreErrorText } from "./js/firebase.js";
 import { submitVerification } from "./js/emaildesk.js";
 import { formatNaira } from "./js/wallet.js";
+import { mountMobileSidebar } from "./js/mobile-sidebar.js";
+
+mountMobileSidebar();
 
 /* Auth guard — same pattern as the dashboard */
 onAuthStateChanged(auth,(user)=>{
@@ -1048,16 +1038,6 @@ onAuthStateChanged(auth,(user)=>{
 document.getElementById("logoutBtn").addEventListener("click",async()=>{
     try{ await signOut(auth); window.location.href="login.html"; }
     catch(e){ console.error(e); }
-});
-
-/* Mobile sidebar */
-document.getElementById("menuToggle").addEventListener("click",()=>{
-    document.body.classList.toggle("nav-open");
-});
-document.querySelectorAll(".nav-item").forEach(item=>{
-    item.addEventListener("click",()=>{
-        document.body.classList.remove("nav-open");
-    });
 });
 
 /* Show / hide password */

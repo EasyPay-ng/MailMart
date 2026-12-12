@@ -24,9 +24,23 @@ export function watchAllReferrals(onRows, onError = console.error) {
 }
 export function watchReferralClaims(onRows, onError = console.error, all = false) {
   const base = collection(db, REFERRAL_CLAIMS);
+  // A member's feed needs only the automatic single-field uid index. Sorting
+  // locally avoids a composite-index setup failure on existing deployments.
+  // The admin feed can keep its server-side createdAt ordering.
   const q = all ? query(base, orderBy("createdAt", "desc"))
-    : query(base, where("uid", "==", auth.currentUser.uid), orderBy("createdAt", "desc"));
-  return onSnapshot(q, (snap) => onRows(rows(snap)), onError);
+    : query(base, where("uid", "==", auth.currentUser.uid));
+  return onSnapshot(q, (snap) => {
+    const claims = rows(snap);
+    if (!all) claims.sort((a, b) => timestampMillis(b.createdAt) - timestampMillis(a.createdAt));
+    onRows(claims);
+  }, onError);
+}
+function timestampMillis(value) {
+  if (typeof value?.toMillis === "function") return value.toMillis();
+  if (typeof value?.toDate === "function") return value.toDate().getTime();
+  if (value instanceof Date) return value.getTime();
+  const parsed = new Date(value || 0).getTime();
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 export function watchReferralAudit(onRows, onError = console.error) {
   return onSnapshot(query(collection(db, "referralAudit"), orderBy("createdAt", "desc")), (snap) => onRows(rows(snap)), onError);

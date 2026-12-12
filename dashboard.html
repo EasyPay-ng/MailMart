@@ -1284,29 +1284,6 @@ body::before{
         grid-template-columns:1fr;
     }
 
-    .sidebar{
-        position:fixed;
-        z-index:40;
-
-        width:255px;
-
-        transform:translateX(-100%);
-
-        transition:transform .3s ease;
-    }
-
-    body.nav-open .sidebar{
-        transform:translateX(0);
-    }
-
-    body.nav-open::after{
-        content:"";
-        position:fixed;
-        inset:0;
-        z-index:39;
-        background:rgba(0,0,0,.55);
-    }
-
     .menu-toggle{
         display:flex;
         align-items:center;
@@ -1373,6 +1350,7 @@ body::before{
 
 </style>
     <link rel="stylesheet" href="css/light-theme.css">
+    <link rel="stylesheet" href="css/mobile-sidebar.css">
 </head>
 
 <body class="mm-light-theme">
@@ -1385,8 +1363,9 @@ body::before{
 
 <div class="shell" id="shell" style="display:none">
 
-    <!-- Sidebar -->
-    <aside class="sidebar">
+    <!-- Scrim and drawer share the shell stacking context so the drawer remains interactive. -->
+    <button class="nav-backdrop" id="navBackdrop" type="button" tabindex="-1" aria-label="Close navigation"></button>
+    <aside class="sidebar" id="sideMenu" aria-label="Main navigation">
 
         <div class="side-brand">
             <img class="side-logo"
@@ -1467,7 +1446,7 @@ body::before{
 
             <div style="display:flex;align-items:center;gap:12px">
 
-                <button class="menu-toggle" id="menuToggle">☰</button>
+                <button type="button" class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="sideMenu" aria-label="Open navigation menu">☰</button>
 
                 <div class="greeting">
                     <h1 id="greeting">Welcome back</h1>
@@ -1716,6 +1695,9 @@ import {
 } from "./js/marketplace.js";
 import { mountNotificationBell } from "./js/notifications.js";
 import { mountPhoneAlerts } from "./js/phone-alerts.js";
+import { mountMobileSidebar } from "./js/mobile-sidebar.js";
+
+mountMobileSidebar();
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) =>
@@ -2044,11 +2026,6 @@ document.getElementById("logoutBtn").addEventListener("click",async()=>{
     }
 });
 
-/* Mobile sidebar toggle */
-document.getElementById("menuToggle").addEventListener("click",()=>{
-    document.body.classList.toggle("nav-open");
-});
-
 /* Sidebar nav
    This handler used to call preventDefault() on every item, which killed the
    hrefs on Orders, Marketplace, Sell, Wallet and Buy Emails: the highlight
@@ -2062,7 +2039,6 @@ document.querySelectorAll(".nav-item").forEach(item=>{
         document.querySelectorAll(".nav-item")
             .forEach(n=>n.classList.remove("active"));
         item.classList.add("active");
-        document.body.classList.remove("nav-open");
     });
 });
 
