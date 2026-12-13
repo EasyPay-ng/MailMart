@@ -31,6 +31,7 @@ import { prepareEmailReferralReward } from "./referrals.js";
 import { prepareLifetimeReferral } from "./referral-rewards.js";
 
 export const SETTINGS_ID = "platform";
+export const MARKETPLACE_BANNERS_SETTINGS_ID = "marketplaceBanners";
 export const TRANSACTIONS = "transactions";
 
 /* ------------------------------------------------------------------ */
@@ -171,6 +172,21 @@ export async function saveSettings(values) {
   await setDoc(
     doc(db, "settings", SETTINGS_ID),
     { ...values, updatedAt: serverTimestamp() },
+    { merge: true }
+  );
+}
+
+/** Keep the image-heavy carousel payload out of the frequently-read platform settings document. */
+export async function loadMarketplaceBanners() {
+  const snap = await getDoc(doc(db, "settings", MARKETPLACE_BANNERS_SETTINGS_ID));
+  return snap.exists() && Array.isArray(snap.data().banners) ? snap.data().banners : [];
+}
+
+export async function saveMarketplaceBanners(banners) {
+  if (!Array.isArray(banners) || banners.length > 4) throw new Error("Marketplace banners must be an array of up to four slides.");
+  await setDoc(
+    doc(db, "settings", MARKETPLACE_BANNERS_SETTINGS_ID),
+    { banners, updatedAt: serverTimestamp() },
     { merge: true }
   );
 }

@@ -48,6 +48,12 @@
 .ord .acts{display:flex;gap:8px;margin-top:11px;flex-wrap:wrap}
 
 .mini-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.market-banner-admin-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin:12px 0}
+.market-banner-admin-item{min-width:0;padding:10px;border:1px solid #dce5ee;border-radius:12px;background:rgba(255,255,255,.72)}
+.market-banner-admin-item img{display:block;width:100%;height:105px;object-fit:cover;border-radius:8px;background:#eaf1f8}
+.market-banner-admin-item .field{margin:10px 0 0}
+.market-banner-admin-item .banner-admin-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+.market-banner-admin-item .banner-admin-actions .tip{margin:0}
 .table-actions{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:120px}
 </style>
     <link rel="stylesheet" href="css/light-theme.css">
@@ -98,7 +104,7 @@
         <button class="tab" data-tab="kyc">Verification <span class="badge" id="kycCount">0</span></button>
         <button class="tab" data-tab="listings">Listings</button>
         <button class="tab" data-tab="post">Post as admin</button>
-        <button class="tab" data-tab="settings">Fees</button>
+        <button class="tab" data-tab="settings">Settings</button>
     </div>
 
     <!-- ---------------- ORDERS ---------------- -->
@@ -250,6 +256,17 @@
                 <div class="field"><label for="sX">X URL</label><input type="url" id="sX" placeholder="https://x.com/…"></div>
             </div>
             <div id="linksMsg"></div><button class="btn ghost" id="saveLinksBtn">Save support links</button>
+            <hr class="divider">
+            <h3>Marketplace banner carousel</h3>
+            <p class="hint">Upload up to four landscape banners. Images are resized, compressed to JPEG, and stored as base64 in marketplace settings. The carousel is shown to shoppers; removed or added slides take effect after saving.</p>
+            <div class="field">
+                <label for="marketBannerFiles">Add banner images</label>
+                <input type="file" id="marketBannerFiles" accept="image/*" multiple>
+                <div class="tip">Each image is limited to 180,000 characters and the complete carousel to 700,000 characters to stay within Firestore’s document limit. Recommended: wide landscape artwork.</div>
+            </div>
+            <div class="market-banner-admin-list" id="marketBannerAdminList" aria-live="polite"></div>
+            <div id="marketBannerMsg" role="status" aria-live="polite"></div>
+            <button class="btn ghost" id="saveMarketBannersBtn" type="button">Save marketplace banners</button>
         </div>
     </div>
 
@@ -275,7 +292,7 @@
 import { auth, onAuthStateChanged, firestoreErrorHtml, firestoreErrorSummary } from "./js/firebase.js";
 import { adminStatus, showAccessCheckFailure } from "./js/admin.js";
 import { fileToBase64 } from "./js/image.js";
-import { loadSettings, saveSettings, savePublicSocialLinks, formatNaira, formatDate, watchAllTransactions } from "./js/wallet.js";
+import { loadSettings, saveSettings, loadMarketplaceBanners, saveMarketplaceBanners, savePublicSocialLinks, formatNaira, formatDate, watchAllTransactions } from "./js/wallet.js";
 import {
     CATEGORIES,
     STATUS_LABEL,
@@ -316,6 +333,10 @@ let promotionRequests = [];
 let listings = [];
 let kycRows = [];
 let settings = null;
+const MAX_MARKETPLACE_BANNERS = 4;
+const MAX_MARKETPLACE_BANNER_IMAGE_CHARS = 180000;
+const MAX_MARKETPLACE_BANNER_TOTAL_CHARS = 700000;
+let marketplaceBanners = [];
 let adminImage = "";
 let activeDeliveryOrder = null;
 let adminSignatureDrawn = false;
@@ -354,6 +375,16 @@ async function start() {
         $("sYouTube").value = settings.youTubeUrl || "";
         $("sX").value = settings.xUrl || "";
     }
+    try {
+        marketplaceBanners = normalizeMarketplaceBanners(await loadMarketplaceBanners());
+    } catch (error) {
+        marketplaceBanners = [];
+        $("marketBannerFiles").disabled = true;
+        $("saveMarketBannersBtn").disabled = true;
+        const detail = error.code ? firestoreErrorSummary(error, "marketplace banners") : error.message;
+        $("marketBannerMsg").innerHTML = `<div class="notice bad">Could not load the current carousel, so banner edits are disabled to avoid overwriting it. ${esc(detail || "Reload and try again.")}</div>`;
+    }
+    renderMarketplaceBannerAdmin();
     renderCategoryAffiliateRates();
 
     watchAllOrders((rows) => {
@@ -846,6 +877,123 @@ $("aPostBtn").addEventListener("click", async () => {
 function postFail(message) {
     $("postMsg").innerHTML = `<div class="notice bad">${esc(message)}</div>`;
 }
+
+function normalizeMarketplaceBanners(value) {
+    if (!Array.isArray(value)) return [];
+    const slides = [];
+    let totalChars = 0;
+    for (const entry of value) {
+        const image = typeof entry === "string" ? entry : entry?.image;
+        if (typeof image !== "string"
+            || image.length > MAX_MARKETPLACE_BANNER_IMAGE_CHARS
+            || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)
+            || totalChars + image.length > MAX_MARKETPLACE_BANNER_TOTAL_CHARS) continue;
+        const alt = typeof entry === "object" && entry !== null ? entry.alt : "";
+        slides.push({ image, alt: String(alt || `Marketplace banner ${slides.length + 1}`).trim().slice(0, 160) });
+        totalChars += image.length;
+        if (slides.length >= MAX_MARKETPLACE_BANNERS) break;
+    }
+    return slides;
+}
+
+function renderMarketplaceBannerAdmin() {
+    const container = $("marketBannerAdminList");
+    if (!marketplaceBanners.length) {
+        container.innerHTML = '<p class="hint">No banners yet. Choose one or more image files above to build the carousel.</p>';
+        return;
+    }
+    container.innerHTML = marketplaceBanners.map((banner, index) => `
+        <article class="market-banner-admin-item">
+            <img src="${esc(banner.image)}" alt="">
+            <div class="banner-admin-actions"><span class="tip">Banner ${index + 1}</span><button class="btn small ghost" type="button" data-remove-market-banner="${index}">Remove</button></div>
+            <div class="field"><label for="marketBannerAlt${index}">Image description (optional)</label><input type="text" id="marketBannerAlt${index}" data-market-banner-alt="${index}" maxlength="160" value="${esc(banner.alt)}" placeholder="Describe the promotion"></div>
+        </article>`).join("");
+}
+
+$("marketBannerFiles").addEventListener("change", async (event) => {
+    const input = event.currentTarget;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+    const message = $("marketBannerMsg");
+    if (marketplaceBanners.length + files.length > MAX_MARKETPLACE_BANNERS) {
+        message.innerHTML = `<div class="notice bad">The carousel can contain at most ${MAX_MARKETPLACE_BANNERS} banners. Remove a slide or select fewer files.</div>`;
+        input.value = "";
+        return;
+    }
+
+    input.disabled = true;
+    const pending = [];
+    try {
+        message.innerHTML = '<div class="notice info">Compressing banner images…</div>';
+        for (const file of files) {
+            const image = await fileToBase64(file, {
+                maxEdge: 1280,
+                quality: 0.7,
+                maxBase64Chars: MAX_MARKETPLACE_BANNER_IMAGE_CHARS
+            });
+            pending.push({ image, alt: `Marketplace banner ${marketplaceBanners.length + pending.length + 1}` });
+            const totalChars = [...marketplaceBanners, ...pending].reduce((sum, banner) => sum + banner.image.length, 0);
+            if (totalChars > MAX_MARKETPLACE_BANNER_TOTAL_CHARS) {
+                throw new Error("The combined carousel images exceed 700,000 characters. Remove a banner or choose smaller images.");
+            }
+        }
+        marketplaceBanners = [...marketplaceBanners, ...pending];
+        renderMarketplaceBannerAdmin();
+        message.innerHTML = `<div class="notice good">Compressed ${pending.length} image${pending.length === 1 ? "" : "s"}. Review the descriptions, then save to publish.</div>`;
+    } catch (error) {
+        message.innerHTML = `<div class="notice bad">${esc(error.message || "Could not process those banner images.")}</div>`;
+    } finally {
+        input.disabled = false;
+        input.value = "";
+    }
+});
+
+$("marketBannerAdminList").addEventListener("input", (event) => {
+    const input = event.target.closest("[data-market-banner-alt]");
+    if (!input) return;
+    const index = Number(input.dataset.marketBannerAlt);
+    if (marketplaceBanners[index]) marketplaceBanners[index].alt = input.value.slice(0, 160);
+});
+
+$("marketBannerAdminList").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-remove-market-banner]");
+    if (!button) return;
+    const index = Number(button.dataset.removeMarketBanner);
+    if (!Number.isInteger(index) || index < 0 || index >= marketplaceBanners.length) return;
+    marketplaceBanners.splice(index, 1);
+    renderMarketplaceBannerAdmin();
+    $("marketBannerMsg").innerHTML = '<div class="notice info">Slide removed from the draft. Save to publish this change.</div>';
+});
+
+$("saveMarketBannersBtn").addEventListener("click", async () => {
+    const altValues = new Map(Array.from(document.querySelectorAll("[data-market-banner-alt]"))
+        .map((input) => [Number(input.dataset.marketBannerAlt), input.value.trim()]));
+    const banners = marketplaceBanners.map((banner, index) => ({
+        image: banner.image,
+        alt: (altValues.get(index) || banner.alt || `Marketplace banner ${index + 1}`).slice(0, 160)
+    }));
+    const totalChars = banners.reduce((sum, banner) => sum + banner.image.length, 0);
+    if (banners.length > MAX_MARKETPLACE_BANNERS || totalChars > MAX_MARKETPLACE_BANNER_TOTAL_CHARS
+        || banners.some((banner) => typeof banner.image !== "string"
+            || banner.image.length > MAX_MARKETPLACE_BANNER_IMAGE_CHARS
+            || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(banner.image))) {
+        $("marketBannerMsg").innerHTML = '<div class="notice bad">The banner set is invalid or exceeds the Firestore-safe size limit.</div>';
+        return;
+    }
+    const button = $("saveMarketBannersBtn");
+    button.disabled = true;
+    try {
+        await saveMarketplaceBanners(banners);
+        marketplaceBanners = banners;
+        renderMarketplaceBannerAdmin();
+        $("marketBannerMsg").innerHTML = `<div class="notice good">Saved ${banners.length} marketplace banner${banners.length === 1 ? "" : "s"}. The shopper carousel is updated.</div>`;
+    } catch (error) {
+        const detail = error.code ? firestoreErrorSummary(error, "marketplace banners") : error.message;
+        $("marketBannerMsg").innerHTML = `<div class="notice bad">${esc(detail || "Could not save the marketplace banners.")}</div>`;
+    } finally {
+        button.disabled = false;
+    }
+});
 
 $("saveAffiliateRatesBtn").addEventListener("click", async () => {
     const rates = {};
