@@ -12,6 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/marketplace.css">
+<link rel="stylesheet" href="css/light-theme.css">
+  <script type="module" blocking="render" src="js/theme.js"></script>
 </head>
 <body class="market-body">
 <div id="loadingScreen" aria-live="polite"><div class="spinner"></div><p>Opening the MailMart marketplace…</p></div>
@@ -34,7 +36,6 @@
         <div class="market-actions" aria-label="Marketplace actions">
           <button class="market-icon-button" id="wishlistHeader" type="button" aria-label="Open wishlist"><span aria-hidden="true">♡</span><span class="action-label">Wishlist</span><span class="count" id="favCount" hidden>0</span></button>
           <button class="market-icon-button" id="cartHeader" type="button" aria-label="Open shopping cart"><span aria-hidden="true">🛒</span><span class="action-label">Cart</span><span class="count" id="cartCount" hidden>0</span></button>
-          <button class="market-icon-button theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark theme" title="Switch to dark theme"><span id="themeToggleIcon" aria-hidden="true">☾</span><span class="action-label" id="themeToggleText">Dark</span></button>
           <a class="market-icon-button account-link" href="dashboard.html" aria-label="Account"><span aria-hidden="true">♙</span><span class="action-label">Account</span></a>
         </div>
       </div>

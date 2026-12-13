@@ -1,6 +1,5 @@
-/* MailMart's shared light-blue storefront theme.
-   Loaded last on every non-storefront page so legacy inline page styles can
-   keep their layouts while sharing the marketplace's palette. */
+/* MailMart's shared light-blue palette and site-wide theme control.
+   The light palette is opt-in, so this stylesheet can safely load on every page. */
 
 body.mm-light-theme:not(.market-body) {
   --mm-ink: #142b4d;
@@ -738,4 +737,30 @@ body.mm-light-theme:not(.market-body) .reward-program.affiliate .amount {
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+/* One shared theme control follows shoppers across every page. */
+.mm-global-theme-toggle {
+  position: fixed; z-index: 50; right: 18px; bottom: calc(82px + env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px;
+  padding: 0 14px; border: 1px solid #d4e1f0; border-radius: 999px; color: #244768;
+  background: rgba(255,255,255,.97); box-shadow: 0 9px 26px rgba(19,54,99,.2);
+  font: 800 11px/1 Inter,Arial,sans-serif; cursor: pointer; backdrop-filter: blur(12px);
+}
+body.mm-light-theme .mm-global-theme-toggle { color: #244768 !important; }
+.mm-global-theme-toggle:hover { transform: translateY(-2px); box-shadow: 0 13px 30px rgba(19,54,99,.24); }
+.mm-global-theme-toggle:focus-visible { outline: 3px solid #65c9ff; outline-offset: 3px; }
+body.has-floating-socials .mm-global-theme-toggle { left: 18px; right: auto; }
+body.nav-open .mm-global-theme-toggle { display: none; }
+.mm-theme-toggle-icon { font-size: 17px; line-height: 1; }
+body:not(.mm-light-theme):not(.market-body) .mm-global-theme-toggle,
+body.market-body[data-theme="dark"] .mm-global-theme-toggle {
+  color: #e4eefc; border-color: #324864; background: rgba(20,34,56,.97); box-shadow: 0 9px 26px rgba(0,0,0,.34);
+}
+@media (max-width: 560px) {
+  .mm-global-theme-toggle { right: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); min-height: 40px; padding: 0 12px; }
+  body.has-floating-socials .mm-global-theme-toggle { left: 12px; right: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mm-global-theme-toggle { transition: none; }
 }
