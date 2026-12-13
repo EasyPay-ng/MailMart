@@ -105,10 +105,12 @@ function normalizeMarketplaceBanners(value) {
 function renderMarketplaceBanners(value) {
   marketplaceBanners = normalizeMarketplaceBanners(value);
   activeBannerIndex = 0;
-  const carousel = $("marketBannerCarousel");
+  const emptyState = $("marketBannerEmpty");
+  const stage = $("marketBannerStage");
   const image = $("marketBannerImage");
   if (!marketplaceBanners.length) {
-    carousel.hidden = true;
+    emptyState.hidden = false;
+    stage.hidden = true;
     image.removeAttribute("src");
     $("marketBannerDots").innerHTML = "";
     if (bannerRotationTimer !== null) window.clearInterval(bannerRotationTimer);
@@ -116,7 +118,8 @@ function renderMarketplaceBanners(value) {
     return;
   }
 
-  carousel.hidden = false;
+  emptyState.hidden = true;
+  stage.hidden = false;
   const hasMultiple = marketplaceBanners.length > 1;
   $("marketBannerPrevious").hidden = !hasMultiple;
   $("marketBannerNext").hidden = !hasMultiple;

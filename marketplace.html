@@ -54,8 +54,16 @@
       <a href="email-sale.html">Explore email services →</a>
     </aside>
 
-    <section class="market-banner-carousel" id="marketBannerCarousel" hidden aria-label="Marketplace banners" aria-roledescription="carousel">
-      <div class="market-banner-stage" id="marketBannerStage" role="group" aria-roledescription="slide">
+    <section class="market-banner-carousel" id="marketBannerCarousel" aria-label="Marketplace banners">
+      <div class="market-banner-empty" id="marketBannerEmpty">
+        <div class="market-banner-empty-copy">
+          <span>MARKETPLACE HIGHLIGHTS</span>
+          <h2>Good finds are always around the corner.</h2>
+          <p>Featured offers and marketplace updates will appear here.</p>
+        </div>
+        <div class="market-banner-empty-art" aria-hidden="true"><span>✦</span><i></i><b></b></div>
+      </div>
+      <div class="market-banner-stage" id="marketBannerStage" hidden role="group" aria-roledescription="slide">
         <img id="marketBannerImage" alt="" loading="eager">
         <button class="market-banner-arrow previous" id="marketBannerPrevious" type="button" aria-label="Previous banner">‹</button>
         <button class="market-banner-arrow next" id="marketBannerNext" type="button" aria-label="Next banner">›</button>
