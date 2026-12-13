@@ -34,6 +34,7 @@
         <div class="market-actions" aria-label="Marketplace actions">
           <button class="market-icon-button" id="wishlistHeader" type="button" aria-label="Open wishlist"><span aria-hidden="true">♡</span><span class="action-label">Wishlist</span><span class="count" id="favCount" hidden>0</span></button>
           <button class="market-icon-button" id="cartHeader" type="button" aria-label="Open shopping cart"><span aria-hidden="true">🛒</span><span class="action-label">Cart</span><span class="count" id="cartCount" hidden>0</span></button>
+          <button class="market-icon-button theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark theme" title="Switch to dark theme"><span id="themeToggleIcon" aria-hidden="true">☾</span><span class="action-label" id="themeToggleText">Dark</span></button>
           <a class="market-icon-button account-link" href="dashboard.html" aria-label="Account"><span aria-hidden="true">♙</span><span class="action-label">Account</span></a>
         </div>
       </div>
@@ -52,6 +53,19 @@
       <span>Have eligible email inventory? <strong>Buy, rent or sell through MailMart’s email service.</strong></span>
       <a href="email-sale.html">Explore email services →</a>
     </aside>
+
+    <section class="market-banner-carousel" id="marketBannerCarousel" hidden aria-label="Marketplace banners" aria-roledescription="carousel">
+      <div class="market-banner-stage" id="marketBannerStage" role="group" aria-roledescription="slide">
+        <img id="marketBannerImage" alt="" loading="eager">
+        <button class="market-banner-arrow previous" id="marketBannerPrevious" type="button" aria-label="Previous banner">‹</button>
+        <button class="market-banner-arrow next" id="marketBannerNext" type="button" aria-label="Next banner">›</button>
+        <div class="market-banner-controls">
+          <div class="market-banner-dots" id="marketBannerDots" role="group" aria-label="Choose a banner"></div>
+          <span class="market-banner-position" id="marketBannerPosition" aria-live="polite"></span>
+          <button class="market-banner-pause" id="marketBannerPause" type="button" aria-label="Pause banner rotation">Ⅱ</button>
+        </div>
+      </div>
+    </section>
 
     <section class="market-hero" aria-labelledby="heroTitle">
       <div class="hero-copy">
@@ -122,7 +136,7 @@
       <div class="product-grid" id="productGrid" aria-live="polite"></div>
     </section>
 
-    <footer class="section-block" style="padding:18px 0 12px;color:#72849c;font-size:10px;line-height:1.7;text-align:center">
+    <footer class="section-block market-footer">
       Payments and delivery terms are shown before checkout. Questions? <a href="mailto:support@mailmart.com" style="color:#0867e8;font-weight:800">Email MailMart support</a> · <a href="services.html" style="color:#0867e8;font-weight:800">Help centre</a>.
       <div class="market-social-links" id="marketSocialLinks" hidden aria-label="MailMart social links"></div>
     </footer>

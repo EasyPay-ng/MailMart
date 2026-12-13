@@ -61,6 +61,26 @@ test("mobile workspace drawers stay above their scrim and expose accessible cont
   }
 });
 
+test("marketplace banners are admin-managed base64 slides, and shoppers retain their own theme choice", async () => {
+  const html = await fs.readFile(path.join(root, "marketplace.html"), "utf8");
+  const page = await fs.readFile(path.join(root, "js/marketplace-page.js"), "utf8");
+  const admin = await fs.readFile(path.join(root, "admin-marketplace.html"), "utf8");
+  const wallet = await fs.readFile(path.join(root, "js/wallet.js"), "utf8");
+  const css = await fs.readFile(path.join(root, "css/marketplace.css"), "utf8");
+
+  for (const id of ["marketBannerCarousel", "marketBannerImage", "marketBannerPrevious", "marketBannerNext",
+    "marketBannerDots", "marketBannerPause", "themeToggle"]) assert.match(html, new RegExp(`id="${id}"`), id);
+  assert.match(admin, /id="marketBannerFiles"[^>]*multiple/);
+  assert.match(admin, /fileToBase64\(file,\s*\{[\s\S]*?maxBase64Chars:\s*MAX_MARKETPLACE_BANNER_IMAGE_CHARS/);
+  assert.match(admin, /MAX_MARKETPLACE_BANNER_TOTAL_CHARS\s*=\s*700000/);
+  assert.match(admin, /saveMarketplaceBanners\(banners\)/);
+  assert.match(wallet, /settings", MARKETPLACE_BANNERS_SETTINGS_ID/);
+  assert.match(page, /loadMarketplaceBanners\(\)/);
+  assert.match(page, /setInterval\(\(\) => showMarketplaceBanner/);
+  assert.match(page, /localStorage\.setItem\(`\$\{MARKET_THEME_KEY\}\$\{currentUser\?\.uid \|\| "guest"\}`/);
+  assert.match(css, /body\.market-body\[data-theme="dark"\]/);
+});
+
 test("member referral presentation keeps reward numbering and motion fallbacks correct", async () => {
   const html = await fs.readFile(path.join(root, "referrals.html"), "utf8");
   const steps = ["01 / EMAIL REFERRALS", "02 / GOODS REFERRALS", "03 / AFFILIATE SALES", "04 / LIFETIME COMMISSION"];
