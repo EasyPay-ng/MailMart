@@ -24,7 +24,6 @@ const ICONS = {
 const FAVORITES_KEY = "mailmart:favorites:v1";
 const CART_KEY = "mailmart:cart:v1";
 const HISTORY_KEY = "mailmart:recent:v1";
-const MARKET_THEME_KEY = "mailmart:market-theme:v1:";
 const MAX_MARKETPLACE_BANNERS = 4;
 const MAX_MARKETPLACE_BANNER_IMAGE_CHARS = 180000;
 const MAX_MARKETPLACE_BANNER_TOTAL_CHARS = 700000;
@@ -58,30 +57,6 @@ function loadArray(key) {
 }
 function storeArray(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing */ }
-}
-function loadMarketplaceTheme(uid) {
-  try { return localStorage.getItem(`${MARKET_THEME_KEY}${uid || "guest"}`) === "dark" ? "dark" : "light"; }
-  catch { return "light"; }
-}
-function applyMarketplaceTheme(theme) {
-  const activeTheme = theme === "dark" ? "dark" : "light";
-  document.body.dataset.theme = activeTheme;
-  document.documentElement.style.colorScheme = activeTheme;
-  const targetTheme = activeTheme === "dark" ? "light" : "dark";
-  const toggle = $("themeToggle");
-  if (toggle) {
-    const label = `Switch to ${targetTheme} theme`;
-    toggle.setAttribute("aria-label", label);
-    toggle.title = label;
-    $("themeToggleIcon").textContent = activeTheme === "dark" ? "☀" : "☾";
-    $("themeToggleText").textContent = targetTheme === "dark" ? "Dark" : "Light";
-  }
-}
-function toggleMarketplaceTheme() {
-  const nextTheme = document.body.dataset.theme === "dark" ? "light" : "dark";
-  applyMarketplaceTheme(nextTheme);
-  try { localStorage.setItem(`${MARKET_THEME_KEY}${currentUser?.uid || "guest"}`, nextTheme); }
-  catch { /* the theme still applies for this page if storage is unavailable */ }
 }
 function isMarketplaceBannerDataUrl(value) {
   return typeof value === "string"
@@ -212,7 +187,6 @@ onAuthStateChanged(auth, (user) => {
 });
 
 async function boot() {
-  applyMarketplaceTheme(loadMarketplaceTheme(currentUser.uid));
   onSnapshot(doc(db, "users", currentUser.uid), (snapshot) => {
     balance = Number((snapshot.exists() ? snapshot.data() : {}).balance || 0);
     const wallet = $("walletValue");
@@ -273,7 +247,6 @@ function buildCategories() {
 }
 
 function bindPage() {
-  $("themeToggle").addEventListener("click", toggleMarketplaceTheme);
   $("marketBannerPrevious").addEventListener("click", () => showMarketplaceBanner(activeBannerIndex - 1));
   $("marketBannerNext").addEventListener("click", () => showMarketplaceBanner(activeBannerIndex + 1));
   $("marketBannerPause").addEventListener("click", toggleBannerRotation);

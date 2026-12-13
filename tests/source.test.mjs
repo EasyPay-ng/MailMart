@@ -71,7 +71,92 @@ test("member service request feeds avoid missing composite indexes and sort newe
   assert.match(watcher, /if \(!all\) result\.sort\(\(a, b\) => timestampMillis\(b\.createdAt\) - timestampMillis\(a\.createdAt\)\)/);
 });
 
-test("marketplace banners are admin-managed base64 slides, and shoppers retain their own theme choice", async () => {
+test("site-wide light/dark preference is loaded on every page and shared across navigation", async () => {
+  const theme = await fs.readFile(path.join(root, "js/theme.js"), "utf8");
+  const lightCss = await fs.readFile(path.join(root, "css/light-theme.css"), "utf8");
+  const pages = (await fs.readdir(root)).filter((filename) => filename.endsWith(".html"));
+  for (const page of pages) {
+    const html = await fs.readFile(path.join(root, page), "utf8");
+    assert.match(html, /<script type="module" blocking="render" src="js\/theme\.js"><\/script>/, page);
+    assert.match(html, /css\/light-theme\.css/, page + " shared toggle styles");
+  }
+  assert.match(theme, /const THEME_KEY = "mailmart:site-theme:v1"/);
+  assert.match(theme, /button\.id = "themeToggle"/);
+  assert.match(theme, /body\.classList\.toggle\("mm-light-theme", active === "light"\)/);
+  assert.match(theme, /localStorage\.setItem\(THEME_KEY, active\)/);
+  assert.match(theme, /body\.dataset\.theme = active/);
+  assert.match(lightCss, /\.mm-global-theme-toggle/);
+});
+
+test("site-wide theme applies immediately, persists after clicks, and is reused by another page", async () => {
+  const source = await fs.readFile(path.join(root, "js/theme.js"), "utf8");
+  const values = new Map([["mailmart:market-theme:v1:guest", "dark"]]);
+  const loadPage = (classes = ["mm-light-theme"]) => {
+    let toggle;
+    const listeners = new Map();
+    const attributes = new Map();
+    const icon = { textContent: "☾" };
+    const label = { textContent: "Dark" };
+    const meta = { content: "#edf5ff" };
+    const body = {
+      dataset: {},
+      classList: {
+        names: new Set(classes),
+        contains(name) { return this.names.has(name); },
+        toggle(name, enabled) { enabled ? this.names.add(name) : this.names.delete(name); },
+      },
+      append(element) { toggle = element; },
+    };
+    const document = {
+      body,
+      documentElement: { dataset: {}, style: {} },
+      createElement() {
+        return {
+          dataset: {},
+          setAttribute(name, value) { attributes.set(name, value); },
+          querySelector(selector) {
+            if (selector.includes("data-theme-icon") || selector.includes("#themeToggleIcon")) return icon;
+            if (selector.includes("data-theme-label") || selector.includes("#themeToggleText")) return label;
+            return null;
+          },
+          addEventListener(name, handler) { listeners.set(name, handler); },
+        };
+      },
+      getElementById(id) { return id === "themeToggle" ? toggle ?? null : null; },
+      querySelector(selector) { return selector === 'meta[name="theme-color"]' ? meta : null; },
+    };
+    const localStorage = {
+      get length() { return values.size; },
+      key(index) { return [...values.keys()][index] ?? null; },
+      getItem(key) { return values.get(key) ?? null; },
+      setItem(key, value) { values.set(key, value); },
+    };
+    vm.runInNewContext(source, { document, localStorage });
+    return { body, document, icon, label, meta, attributes, toggle, click: () => listeners.get("click")() };
+  };
+
+  const marketplace = loadPage(["market-body"]);
+  assert.equal(marketplace.body.dataset.theme, "dark");
+  assert.equal(marketplace.document.documentElement.style.colorScheme, "dark");
+  assert.equal(marketplace.body.classList.contains("mm-light-theme"), false);
+  assert.equal(marketplace.icon.textContent, "☀");
+  assert.equal(marketplace.label.textContent, "Light");
+  assert.equal(marketplace.meta.content, "#0b1728");
+  assert.equal(values.get("mailmart:site-theme:v1"), "dark", "legacy marketplace preference migrates");
+
+  marketplace.click();
+  assert.equal(marketplace.body.dataset.theme, "light");
+  assert.equal(marketplace.body.classList.contains("mm-light-theme"), false, "marketplace palette uses data-theme");
+  assert.equal(values.get("mailmart:site-theme:v1"), "light");
+
+  const accountPage = loadPage();
+  assert.equal(accountPage.body.dataset.theme, "light", "the next page restores the saved choice");
+  assert.equal(accountPage.body.classList.contains("mm-light-theme"), true);
+  assert.equal(accountPage.attributes.get("aria-label"), "Switch to dark theme");
+  assert.equal(accountPage.icon.textContent, "☾");
+});
+
+test("marketplace banners are admin-managed base64 slides", async () => {
   const html = await fs.readFile(path.join(root, "marketplace.html"), "utf8");
   const page = await fs.readFile(path.join(root, "js/marketplace-page.js"), "utf8");
   const admin = await fs.readFile(path.join(root, "admin-marketplace.html"), "utf8");
@@ -79,7 +164,8 @@ test("marketplace banners are admin-managed base64 slides, and shoppers retain t
   const css = await fs.readFile(path.join(root, "css/marketplace.css"), "utf8");
 
   for (const id of ["marketBannerCarousel", "marketBannerEmpty", "marketBannerImage", "marketBannerPrevious", "marketBannerNext",
-    "marketBannerDots", "marketBannerPause", "themeToggle"]) assert.match(html, new RegExp(`id="${id}"`), id);
+    "marketBannerDots", "marketBannerPause"]) assert.match(html, new RegExp(`id="${id}"`), id);
+  assert.doesNotMatch(html, /id="themeToggle"/);
   assert.match(admin, /id="marketBannerFiles"[^>]*multiple/);
   assert.match(admin, /fileToBase64\(file,\s*\{[\s\S]*?maxBase64Chars:\s*MAX_MARKETPLACE_BANNER_IMAGE_CHARS/);
   assert.match(admin, /MAX_MARKETPLACE_BANNER_TOTAL_CHARS\s*=\s*700000/);
@@ -89,9 +175,8 @@ test("marketplace banners are admin-managed base64 slides, and shoppers retain t
   assert.match(page, /emptyState\.hidden = false/);
   assert.match(page, /stage\.hidden = true/);
   assert.match(page, /setInterval\(\(\) => showMarketplaceBanner/);
-  assert.match(page, /localStorage\.setItem\(`\$\{MARKET_THEME_KEY\}\$\{currentUser\?\.uid \|\| "guest"\}`/);
   assert.match(css, /body\.market-body\[data-theme="dark"\]/);
-  assert.match(css, /\.market-icon-button\.theme-toggle \.action-label \{ display: inline; \}/);
+  assert.match(await fs.readFile(path.join(root, "css/light-theme.css"), "utf8"), /body\.market-body\[data-theme="dark"\] \.mm-global-theme-toggle/);
 });
 
 test("member referral presentation keeps reward numbering and motion fallbacks correct", async () => {
