@@ -15,6 +15,13 @@ export const SERVICE_STATUS = {
   rejected: "Rejected", cancelled: "Cancelled", refunded: "Refunded"
 };
 const rows = (snapshot) => snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+function timestampMillis(value) {
+  if (!value) return 0;
+  if (typeof value.toMillis === "function") return value.toMillis();
+  if (typeof value.toDate === "function") return value.toDate().getTime();
+  const parsed = new Date(value).getTime();
+  return Number.isFinite(parsed) ? parsed : 0;
+}
 function actor(user) {
   const value = user?.email || user?.uid;
   if (!value) throw new Error("Administrator identity is missing.");
@@ -45,9 +52,15 @@ export function watchSocialOffers(onRows, onError = console.error, all = false) 
 export function watchRentalCategories(onRows, onError = console.error, all = false) { return watchCatalog("rentalCategories", onRows, onError, all); }
 export function watchServiceRequests(name, onRows, onError = console.error, all = false) {
   if (!["rentals", "socialRequests"].includes(name)) throw new Error("Unknown service.");
+  // The member feed uses a simple uid equality query, then sorts locally. That
+  // avoids a composite uid + createdAt index which may not yet be deployed.
   const q = all ? query(collection(db, name), orderBy("createdAt", "desc"))
-    : query(collection(db, name), where("uid", "==", auth.currentUser.uid), orderBy("createdAt", "desc"));
-  return onSnapshot(q, (snap) => onRows(rows(snap)), onError);
+    : query(collection(db, name), where("uid", "==", auth.currentUser.uid));
+  return onSnapshot(q, (snap) => {
+    const result = rows(snap);
+    if (!all) result.sort((a, b) => timestampMillis(b.createdAt) - timestampMillis(a.createdAt));
+    onRows(result);
+  }, onError);
 }
 
 export async function saveSocialOffer(values, adminUser) {

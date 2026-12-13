@@ -61,6 +61,16 @@ test("mobile workspace drawers stay above their scrim and expose accessible cont
   }
 });
 
+test("member service request feeds avoid missing composite indexes and sort newest-first locally", async () => {
+  const services = await fs.readFile(path.join(root, "js/services.js"), "utf8");
+  const start = services.indexOf("export function watchServiceRequests");
+  const end = services.indexOf("\n}", start) + 2;
+  const watcher = services.slice(start, end);
+  assert.match(watcher, /where\("uid", "==", auth\.currentUser\.uid\)\);/);
+  assert.doesNotMatch(watcher, /where\("uid", "==", auth\.currentUser\.uid\), orderBy\("createdAt"/);
+  assert.match(watcher, /if \(!all\) result\.sort\(\(a, b\) => timestampMillis\(b\.createdAt\) - timestampMillis\(a\.createdAt\)\)/);
+});
+
 test("marketplace banners are admin-managed base64 slides, and shoppers retain their own theme choice", async () => {
   const html = await fs.readFile(path.join(root, "marketplace.html"), "utf8");
   const page = await fs.readFile(path.join(root, "js/marketplace-page.js"), "utf8");
@@ -68,7 +78,7 @@ test("marketplace banners are admin-managed base64 slides, and shoppers retain t
   const wallet = await fs.readFile(path.join(root, "js/wallet.js"), "utf8");
   const css = await fs.readFile(path.join(root, "css/marketplace.css"), "utf8");
 
-  for (const id of ["marketBannerCarousel", "marketBannerImage", "marketBannerPrevious", "marketBannerNext",
+  for (const id of ["marketBannerCarousel", "marketBannerEmpty", "marketBannerImage", "marketBannerPrevious", "marketBannerNext",
     "marketBannerDots", "marketBannerPause", "themeToggle"]) assert.match(html, new RegExp(`id="${id}"`), id);
   assert.match(admin, /id="marketBannerFiles"[^>]*multiple/);
   assert.match(admin, /fileToBase64\(file,\s*\{[\s\S]*?maxBase64Chars:\s*MAX_MARKETPLACE_BANNER_IMAGE_CHARS/);
@@ -76,9 +86,12 @@ test("marketplace banners are admin-managed base64 slides, and shoppers retain t
   assert.match(admin, /saveMarketplaceBanners\(banners\)/);
   assert.match(wallet, /settings", MARKETPLACE_BANNERS_SETTINGS_ID/);
   assert.match(page, /loadMarketplaceBanners\(\)/);
+  assert.match(page, /emptyState\.hidden = false/);
+  assert.match(page, /stage\.hidden = true/);
   assert.match(page, /setInterval\(\(\) => showMarketplaceBanner/);
   assert.match(page, /localStorage\.setItem\(`\$\{MARKET_THEME_KEY\}\$\{currentUser\?\.uid \|\| "guest"\}`/);
   assert.match(css, /body\.market-body\[data-theme="dark"\]/);
+  assert.match(css, /\.market-icon-button\.theme-toggle \.action-label \{ display: inline; \}/);
 });
 
 test("member referral presentation keeps reward numbering and motion fallbacks correct", async () => {
