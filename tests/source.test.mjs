@@ -32,7 +32,7 @@ test("all browser modules and inline module scripts parse, and relative imports 
 });
 
 test("new page scripts have real DOM targets and local entry points", async () => {
-  for (const basename of ["referrals", "admin-referrals", "services", "admin-services"]) {
+  for (const basename of ["referrals", "admin-referrals", "services", "admin-services", "community", "admin-community"]) {
     const html = await fs.readFile(path.join(root, basename + ".html"), "utf8");
     const js = await fs.readFile(path.join(root, "js", basename + "-page.js"), "utf8");
     const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
@@ -86,6 +86,33 @@ test("site-wide light/dark preference is loaded on every page and shared across 
   assert.match(theme, /localStorage\.setItem\(THEME_KEY, active\)/);
   assert.match(theme, /body\.dataset\.theme = active/);
   assert.match(lightCss, /\.mm-global-theme-toggle/);
+});
+
+test("PWA manifest, install controls and service worker cover every site page", async () => {
+  const manifest = JSON.parse(await fs.readFile(path.join(root, "manifest.webmanifest"), "utf8"));
+  const worker = await fs.readFile(path.join(root, "sw.js"), "utf8");
+  const installer = await fs.readFile(path.join(root, "js/pwa.js"), "utf8");
+  const pages = (await fs.readdir(root)).filter((filename) => filename.endsWith(".html"));
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.start_url, "./index.html?source=pwa");
+  assert.equal(manifest.scope, "./");
+  assert.ok(manifest.icons.some((icon) => icon.sizes === "192x192"));
+  assert.ok(manifest.icons.some((icon) => icon.sizes === "512x512" && icon.purpose === "maskable"));
+  for (const page of pages) {
+    const html = await fs.readFile(path.join(root, page), "utf8");
+    assert.match(html, /rel="manifest" href="manifest\.webmanifest"/, page);
+    assert.match(html, /css\/pwa\.css/, page);
+    assert.match(html, /src="js\/pwa\.js"/, page);
+  }
+  for (const icon of manifest.icons) await fs.access(path.join(root, icon.src));
+  assert.match(installer, /beforeinstallprompt/);
+  assert.match(installer, /appinstalled/);
+  assert.match(installer, /Add to Home Screen/);
+  assert.match(installer, /navigator\.serviceWorker\.register/);
+  assert.match(worker, /cache\.addAll\(APP_FILES\.map\(appUrl\)\)/);
+  assert.match(worker, /offline\.html/);
+  assert.match(worker, /notificationclick/);
+  assert.match(await fs.readFile(path.join(root, "index.html"), "utf8"), /data-pwa-install/);
 });
 
 test("site-wide theme applies immediately, persists after clicks, and is reused by another page", async () => {
@@ -222,7 +249,10 @@ test("all private service and claim queries have deployable indexes and service 
 
 test("rules keep all legacy/new collection boundaries and balanced delimiters (not a rules compiler)", async () => {
   const text = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
-  for (const collection of ["users", "sales", "presence", "settings", "transactions", "kyc", "listings", "orders", "mail", "referrals", "referralCodes", "affiliateApplications", "referralClaims", "referralAudit", "pushSubscriptions", "socialOffers", "socialRequests", "rentalCategories", "rentals", "rentalInboxes", "rentalCodes"]) assert.match(text, new RegExp("match /" + collection + "/"), collection);
+  for (const collection of ["users", "sales", "presence", "settings", "transactions", "kyc", "listings", "orders", "mail", "referrals", "referralCodes", "affiliateApplications", "referralClaims", "referralAudit", "pushSubscriptions", "socialOffers", "socialRequests", "rentalCategories", "rentals", "rentalInboxes", "rentalCodes", "communityPosts", "socialActivities", "reposts", "likes", "reports"]) assert.match(text, new RegExp("match /" + collection + "/"), collection);
+  assert.match(text, /function verifiedMember\(\)/);
+  assert.match(text, /allow create: if activityShape\(\);/);
+  assert.match(text, /match \/\{path=\*\*\}\/reposts\/\{actorUid\}/);
   assert.doesNotMatch(text, /[A-Za-z0-9_]\$\(/, "Build dynamic document IDs first, then interpolate them as a full Firestore path segment.");
   const stripped = text.replace(/'[^'\\]*(?:\\.[^'\\]*)*'|\"[^\"\\]*(?:\\.[^\"\\]*)*\"|\/\/[^\n]*/g, "");
   const stack = [], pair = { ")": "(", "]": "[", "}": "{" };
@@ -250,9 +280,21 @@ test("notification surfaces are wired together (bell, admin policy, phone alerts
 
   const adminPage = await fs.readFile(path.join(root, "admin-notifications.html"), "utf8");
   for (const id of ["channelInApp", "channelBrowser", "channelSound", "channelPhone", "channelDigest",
-    "audienceBuyer", "audienceSeller", "audienceAccount", "audienceAdmin"]) {
+    "audienceBuyer", "audienceSeller", "audienceAccount", "audienceAdmin", "broadcastForm", "broadcastTitle", "broadcastBody", "broadcastBtn"]) {
     assert.match(adminPage, new RegExp(`id="${id}"`), id);
   }
+  assert.match(await fs.readFile(path.join(root, "js/admin-notifications-page.js"), "utf8"), /sendAdminBroadcast\(/);
+  const notificationModule = await fs.readFile(path.join(root, "js/notifications.js"), "utf8");
+  assert.match(notificationModule, /doc\(db, "settings", "announcements"\)/);
+  assert.match(notificationModule, /runTransaction\(db/);
+  assert.match(notificationModule, /state\.broadcasts/);
+  for (const page of ["index", "login", "register", "services", "referrals", "community", "admin-notifications", "admin-community", "admin-wallet"]) {
+    assert.match(await fs.readFile(path.join(root, page + ".html"), "utf8"), /js\/notifications-shell\.js/, page + " global signed-in notifications");
+  }
+  assert.match(notificationModule, /socialActivities/);
+  assert.match(await fs.readFile(path.join(root, "js/community.js"), "utf8"), /collectionGroup\(db, "reposts"\)/);
+  assert.match(await fs.readFile(path.join(root, "js/community-page.js"), "utf8"), /data-feed-mode/);
+  assert.match(await fs.readFile(path.join(root, "js/admin-community-page.js"), "utf8"), /moderateCommunityReport/);
 
   const workflow = await fs.readFile(path.join(root, ".github/workflows/notify-cron.yml"), "utf8");
   assert.match(workflow, /scripts\/notify-worker\.mjs/);
@@ -266,6 +308,9 @@ test("notification surfaces are wired together (bell, admin policy, phone alerts
   assert.match(sender, /channels\.digest/);
   assert.match(sender, /pending/);
   assert.match(sender, /pushSubscriptions/);
+  assert.match(sender, /settings\/announcements/);
+  assert.match(sender, /broadcastUids/);
+  assert.match(sender, /socialActivitiesSince/);
   assert.match(sender, /notifyLog/);
 
   const rules = await fs.readFile(path.join(root, "firestore.rules"), "utf8");

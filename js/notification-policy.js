@@ -57,7 +57,8 @@ export const AUDIENCE_LABEL = {
   buyer: "Buyer",
   seller: "Seller",
   account: "Account holder",
-  admin: "Administrator"
+  admin: "Administrator",
+  all: "All members"
 };
 
 /** Which collection feeds each source. */
@@ -65,7 +66,8 @@ export const SOURCE_LABEL = {
   order: "Marketplace order",
   transaction: "Wallet",
   service: "Digital service",
-  kyc: "Seller verification"
+  kyc: "Seller verification",
+  socialActivity: "Community activity"
 };
 
 /* ------------------------------------------------------------------ */
@@ -75,10 +77,11 @@ export const SOURCE_LABEL = {
 /**
  * Every event that can raise a notification.
  *
- *   source    order | transaction | service | kyc
+ *   source    order | transaction | service | kyc | socialActivity
  *   statuses  the record statuses that trigger it
  *   types     transaction-only: which ledger `type` values count
  *   collection service-only: "socialRequests" or "rentals"
+ *   activityType social-only: "follow", "like" or "repost"
  *   audience  who receives it (recipientFor() below)
  *
  * Placeholders in title/body: orderId, item, total, amount, reference,
@@ -277,6 +280,41 @@ export const EVENT_CATALOG = [
     hint: "Sent when a one-time email code is assigned, delivered, rejected or refunded.",
     title: "Email code {statusLabel}",
     body: "Your {item} code request is now {statusLabel}. Open Services for the next step."
+  },
+
+  /* ------------------------ community activity -------------------- */
+  {
+    id: "community_new_follower",
+    source: "socialActivity",
+    activityType: "follow",
+    audience: "account",
+    statuses: ["created"],
+    label: "New follower",
+    hint: "Sent when a verified member starts following this account.",
+    title: "New follower",
+    body: "{actor} started following you."
+  },
+  {
+    id: "community_post_liked",
+    source: "socialActivity",
+    activityType: "like",
+    audience: "account",
+    statuses: ["created"],
+    label: "Post liked",
+    hint: "Sent when a verified member likes one of your community posts.",
+    title: "Your post was liked",
+    body: "{actor} liked your post."
+  },
+  {
+    id: "community_post_reposted",
+    source: "socialActivity",
+    activityType: "repost",
+    audience: "account",
+    statuses: ["created"],
+    label: "Post reposted",
+    hint: "Sent when a verified member reposts one of your community posts.",
+    title: "Your post was reposted",
+    body: "{actor} reposted your post."
   },
 
   /* ---------------------- seller verification --------------------- */
@@ -515,7 +553,10 @@ export function recipientUidsFor(event, record, adminUids = []) {
   if (event.audience === "admin") return [...adminUids];
   if (event.audience === "buyer") return record?.buyerUid ? [record.buyerUid] : [];
   if (event.audience === "seller") return record?.sellerUid ? [record.sellerUid] : (record?.uid ? [record.uid] : []);
-  if (event.audience === "account") return record?.uid ? [record.uid] : [];
+  if (event.audience === "account") {
+    const uid = record?.recipientUid || record?.uid;
+    return uid ? [uid] : [];
+  }
   return [];
 }
 
@@ -534,6 +575,9 @@ export function collectAlerts({
   transactions = [],
   services = [],
   verifications = [],
+  socialActivities = [],
+  broadcasts = [],
+  broadcastUids = [],
   adminUids = [],
   policy
 } = {}) {
@@ -572,6 +616,69 @@ export function collectAlerts({
     }
   }
 
+  // Social actions are persisted as private, recipient-scoped activity rows.
+  // Firestore rules require each row to match its corresponding follow/like/
+  // repost write, so this layer only formats the already-authorized event.
+  const socialEvents = EVENT_CATALOG.filter((event) => event.source === "socialActivity");
+  for (const activity of socialActivities || []) {
+    if (!activity || typeof activity !== "object") continue;
+    const event = socialEvents.find((candidate) => candidate.activityType === activity.type);
+    if (!event) continue;
+    const settings = resolved.events[event.id];
+    if (!settings || !settings.enabled || resolved.audiences?.[event.audience] === false) continue;
+    const recordId = String(activity.id || activity.activityId || "");
+    const recipientUid = String(activity.recipientUid || "");
+    const actorUid = String(activity.actorUid || "");
+    const actor = String(activity.actorName || "").trim().slice(0, 80);
+    if (!recordId || !recipientUid || !actorUid || actorUid === recipientUid || !actor) continue;
+    const key = notificationKey(event.id, "social", recordId);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const postId = String(activity.postId || "");
+    const values = { actor, post: postId };
+    alerts.push({
+      key,
+      eventId: event.id,
+      source: event.source,
+      audience: event.audience,
+      kind: "social",
+      recordId,
+      status: "created",
+      recipientUids: [recipientUid],
+      title: renderTemplate(settings.title, values),
+      body: renderTemplate(settings.body, values),
+      url: "community.html",
+      at: timestampMs(activity.createdAt) || Date.now()
+    });
+  }
+
+  // Admin announcements are authored in settings/announcements and fan out to
+  // an explicit recipient list supplied by the signed-in feed or phone worker.
+  const broadcastRecipients = [...new Set((broadcastUids || []).filter((value) => typeof value === "string" && value))];
+  for (const broadcast of broadcasts || []) {
+    if (!broadcast || typeof broadcast !== "object" || !broadcast.id || broadcast.audience !== "all") continue;
+    const title = String(broadcast.title || "").trim().slice(0, 80);
+    const body = String(broadcast.body || "").trim().slice(0, 300);
+    if (!title || !body || !broadcastRecipients.length) continue;
+    const key = notificationKey("admin_broadcast", "broadcast", broadcast.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    alerts.push({
+      key,
+      eventId: "admin_broadcast",
+      source: "broadcast",
+      audience: "all",
+      kind: "broadcast",
+      recordId: broadcast.id,
+      status: "published",
+      recipientUids: broadcastRecipients,
+      title,
+      body,
+      url: "dashboard.html",
+      at: timestampMs(broadcast.createdAt) || timestampMs(broadcast.updatedAt) || Date.now()
+    });
+  }
+
   return alerts.sort((a, b) => b.at - a.at);
 }
 
@@ -584,12 +691,14 @@ export function buildNotificationItems({
   transactions = [],
   services = [],
   verifications = [],
+  socialActivities = [],
+  broadcasts = [],
   uid = "",
   isAdmin = false,
   policy
 } = {}) {
   const adminUids = isAdmin && uid ? [uid] : [];
-  return collectAlerts({ orders, transactions, services, verifications, adminUids, policy })
+  return collectAlerts({ orders, transactions, services, verifications, socialActivities, broadcasts, broadcastUids: uid ? [uid] : [], adminUids, policy })
     .filter((alert) => alert.recipientUids.includes(uid))
     .map((alert) => ({
       key: alert.key,
@@ -601,6 +710,7 @@ export function buildNotificationItems({
       item: alert.title,
       title: alert.title,
       body: alert.body,
+      url: alert.url || "",
       at: alert.at
     }));
 }

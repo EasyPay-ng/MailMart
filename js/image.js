@@ -1,7 +1,5 @@
-// Image -> base64 helper.
-//
-// Nothing imports this yet: the upload UI it belongs to is being added later.
-// It is here so that when that lands, the pipeline is already solved.
+// Image -> base64 helper shared by image-posting surfaces such as the community composer.
+// It downscales client-side before a data URL is stored in Firestore.
 //
 // Why it downscales instead of calling readAsDataURL() on the raw file:
 // a Firestore document is capped at 1 MiB, and a phone camera photo is several

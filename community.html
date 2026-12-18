@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#edf5ff">
+  <meta name="description" content="Follow MailMart members, share updates and discover community posts.">
+  <title>Community | MailMart</title>
+  <link rel="icon" type="image/jpeg" href="https://res.cloudinary.com/wfcrf1ps/image/upload/f_auto,q_auto,w_128/v1786979320/WhatsApp_Image_2026-08-16_at_11.41.57_PM.jpg">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/light-theme.css">
+  <link rel="stylesheet" href="css/community.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/mailmart-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MailMart">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="css/pwa.css">
+  <script type="module" blocking="render" src="js/theme.js"></script>
+  <script type="module" src="js/pwa.js"></script>
+</head>
+<body class="mm-light-theme">
+  <div id="communityLoading" class="community-loading" role="status" aria-live="polite">
+    <span class="community-spinner" aria-hidden="true"></span>
+    <p>Opening the MailMart community…</p>
+  </div>
+
+  <main class="community-shell" id="communityApp" hidden>
+    <header class="community-topbar">
+      <a class="community-brand" href="index.html"><span class="community-mark" aria-hidden="true">M</span><span>MailMart <small>Community</small></span></a>
+      <nav class="community-nav" aria-label="MailMart navigation">
+        <a href="marketplace.html">Marketplace</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="services.html">Services</a>
+      </nav>
+    </header>
+
+    <section class="community-intro">
+      <div>
+        <p class="community-eyebrow">MAILMART MEMBERS</p>
+        <h1>Community</h1>
+        <p>Follow people you trust, share a short update, and discover what other members are talking about.</p>
+      </div>
+      <div class="community-stats" aria-label="Your community totals">
+        <span><strong id="followingCount">0</strong> following</span>
+      </div>
+    </section>
+
+    <div id="communityNotice" class="community-notice" role="status" aria-live="polite" hidden></div>
+
+    <section class="community-compose card" aria-labelledby="composeTitle">
+      <div class="compose-heading">
+        <div class="community-avatar" id="myAvatar" aria-hidden="true">M</div>
+        <div><h2 id="composeTitle">Share an update</h2><p id="composerIdentity">Your MailMart community</p></div>
+      </div>
+      <form id="postForm">
+        <label class="sr-only" for="postBody">Write a community post</label>
+        <textarea id="postBody" maxlength="800" rows="4" placeholder="What would you like to share?" required></textarea>
+        <div id="imagePreview" class="community-image-preview" hidden>
+          <img id="imagePreviewImg" alt="Selected image preview">
+          <button type="button" id="removeImage" class="remove-image" aria-label="Remove selected image">×</button>
+        </div>
+        <div class="compose-actions">
+          <label class="image-pick" for="postImage">＋ Add image</label>
+          <input id="postImage" type="file" accept="image/*" hidden>
+          <span id="imageStatus" class="compose-hint">One compressed JPEG · up to 420 KB</span>
+          <button class="btn" type="submit" id="publishPost">Publish</button>
+        </div>
+        <p id="postMessage" class="post-message" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="community-feed-section" aria-labelledby="feedHeading">
+      <div class="feed-heading-row">
+        <div><p class="community-eyebrow">YOUR TIMELINE</p><h2 id="feedHeading">Recent posts</h2></div>
+        <div class="feed-tabs" role="tablist" aria-label="Community feed">
+          <button type="button" class="feed-tab active" role="tab" aria-selected="true" data-feed-mode="following">Following</button>
+          <button type="button" class="feed-tab" role="tab" aria-selected="false" data-feed-mode="discover">Discover</button>
+        </div>
+      </div>
+      <p id="feedDescription" class="feed-description">Posts from members you follow.</p>
+      <div id="feedList" class="community-feed" aria-live="polite">
+        <div class="community-empty">Loading the community feed…</div>
+      </div>
+    </section>
+
+    <p class="community-safety">Posts are visible to signed-in MailMart members. Verified email is required to post, follow, react, repost or report. Report content that appears unsafe or abusive; MailMart administrators can remove reported posts.</p>
+  </main>
+
+  <dialog id="reportDialog" class="community-dialog" aria-labelledby="reportTitle">
+    <form id="reportForm" method="dialog">
+      <header><div><p class="community-eyebrow">HELP KEEP MAILMART SAFE</p><h2 id="reportTitle">Report this post</h2></div><button type="button" class="dialog-close" id="closeReport" aria-label="Close report dialog">×</button></header>
+      <label class="report-label" for="reportReason">Why are you reporting it?</label>
+      <select id="reportReason" required>
+        <option value="">Choose a reason</option>
+        <option value="spam">Spam or misleading content</option>
+        <option value="harassment">Harassment or bullying</option>
+        <option value="scam">Scam or unsafe request</option>
+        <option value="inappropriate">Inappropriate content</option>
+        <option value="other">Other</option>
+      </select>
+      <label class="report-label" for="reportDetails">More detail <span>(optional)</span></label>
+      <textarea id="reportDetails" maxlength="400" rows="4" placeholder="Add context for the moderation team."></textarea>
+      <p id="reportMessage" class="post-message" role="status" aria-live="polite"></p>
+      <div class="dialog-actions"><button type="button" class="btn ghost" id="cancelReport">Cancel</button><button type="submit" class="btn bad" id="submitReport">Send report</button></div>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/community-page.js"></script>
+  <script type="module" src="js/notifications-shell.js"></script>
+</body>
+</html>

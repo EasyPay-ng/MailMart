@@ -36,10 +36,24 @@
   .channel span{font-size:11.5px;line-height:1.55;color:#6e8098}
   .sticky-actions{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;gap:10px;align-items:center;
     padding:14px 0;background:linear-gradient(180deg,rgba(247,250,254,0),#f7faff 32%)}
+  .broadcast-form{display:grid;gap:12px;margin-top:14px}
+  .broadcast-form .field{margin:0}
+  .broadcast-form input,.broadcast-form textarea{width:100%}
+  .broadcast-form textarea{min-height:100px;resize:vertical;line-height:1.6}
+  .broadcast-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+  .broadcast-audience{margin:0;color:#506783;font-size:11.5px;line-height:1.5}
+  .broadcast-audience b{color:#142b4d}
   .chrome-note{font-size:12px;line-height:1.65;color:#506783}
   @media (min-width:760px){ .event-fields{grid-template-columns:1fr 1fr} .event-fields .wide{grid-column:1/-1} }
 </style>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/mailmart-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MailMart">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="css/pwa.css">
   <script type="module" blocking="render" src="js/theme.js"></script>
+  <script type="module" src="js/pwa.js"></script>
 </head>
 <body class="mm-light-theme">
 
@@ -54,6 +68,7 @@
       <a class="back-link" href="admin-marketplace.html">Marketplace Admin</a>
       <a class="back-link" href="admin-wallet.html">Wallet Admin</a>
       <a class="back-link" href="admin-services.html">Service Admin</a>
+      <a class="back-link" href="admin-community.html">Community Reports</a>
       <a class="back-link" href="dashboard.html">Dashboard</a>
     </nav>
   </header>
@@ -73,6 +88,26 @@
       sender runs every five minutes, so treat phone alerts as “within a few
       minutes”, not instant. See “Notifications” in the README.
     </p>
+  </section>
+
+  <section class="card" aria-labelledby="broadcastTitleHeading">
+    <h3 id="broadcastTitleHeading">Send an announcement</h3>
+    <p class="hint">Broadcast a MailMart update to every member. It appears in the in-app feed when that channel is enabled; opted-in phone-alert subscribers can receive it on the next scheduled run when phone alerts are enabled and configured.</p>
+    <form id="broadcastForm" class="broadcast-form">
+      <div class="field">
+        <label for="broadcastTitle">Announcement title</label>
+        <input id="broadcastTitle" type="text" maxlength="80" required autocomplete="off" placeholder="For example: Scheduled maintenance">
+      </div>
+      <div class="field">
+        <label for="broadcastBody">Message</label>
+        <textarea id="broadcastBody" maxlength="300" rows="4" required placeholder="Write a clear update for MailMart members…"></textarea>
+      </div>
+      <div class="broadcast-actions">
+        <p class="broadcast-audience">Audience: <b>All MailMart users</b></p>
+        <button class="btn good" type="submit" id="broadcastBtn">Review &amp; send to everyone</button>
+      </div>
+      <p class="chrome-note">Broadcasts are retained in the latest 50 announcements. The confirmation step is final; published messages cannot be recalled.</p>
+    </form>
   </section>
 
   <section class="card">
@@ -101,7 +136,7 @@
       <label class="channel"><input type="checkbox" id="audienceSeller">
         <span><b>Sellers</b><span>New order, payment confirmed and delivery confirmed.</span></span></label>
       <label class="channel"><input type="checkbox" id="audienceAccount">
-        <span><b>Account holders</b><span>Wallet movements, refunds, payouts, digital-service updates.</span></span></label>
+        <span><b>Account holders</b><span>Wallet movements, refunds, payouts, digital-service updates and community activity.</span></span></label>
       <label class="channel"><input type="checkbox" id="audienceAdmin">
         <span><b>Administrators</b><span>Orders waiting for a payment check.</span></span></label>
     </div>
@@ -119,12 +154,13 @@
   <p class="hint" style="margin-top:4px">
     Placeholders you can use in a title or message: <code>{orderId}</code>,
     <code>{item}</code>, <code>{total}</code>, <code>{statusLabel}</code>,
-    <code>{buyer}</code>, <code>{seller}</code>. An unknown placeholder is left
+    <code>{buyer}</code>, <code>{seller}</code>, <code>{actor}</code>. An unknown placeholder is left
     visible on purpose, so a typo is easy to spot.
   </p>
 
 </main>
 
 <script type="module" src="js/admin-notifications-page.js"></script>
+  <script type="module" src="js/notifications-shell.js"></script>
 </body>
 </html>

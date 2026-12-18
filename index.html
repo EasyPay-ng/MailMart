@@ -1566,7 +1566,14 @@ footer{
 }
 </style>
     <link rel="stylesheet" href="css/light-theme.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/mailmart-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MailMart">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="css/pwa.css">
   <script type="module" blocking="render" src="js/theme.js"></script>
+  <script type="module" src="js/pwa.js"></script>
 </head>
 
 <body class="mm-light-theme has-floating-socials">
@@ -1602,6 +1609,7 @@ footer{
 <a href="#about">About Us</a>
 <a href="#platforms">Platforms</a>
 <a href="#contact">Contact</a>
+<a href="community.html">Community</a>
 </nav>
 
 <div class="nav-buttons">
@@ -1630,6 +1638,7 @@ Register
 <a href="#about" onclick="closeMobileMenu()">About Us</a>
 <a href="#platforms" onclick="closeMobileMenu()">Platforms</a>
 <a href="#contact" onclick="closeMobileMenu()">Contact</a>
+<a href="community.html" onclick="closeMobileMenu()">Community</a>
 
 <div class="mobile-buttons">
 <a href="login.html" class="btn btn-login">Login</a>
@@ -1673,6 +1682,11 @@ Get Started
 Explore Services
 <i class="fa-solid fa-compass"></i>
 </a>
+
+<button type="button" class="btn btn-login mm-home-install" data-pwa-install>
+Install MailMart
+<i class="fa-solid fa-download" aria-hidden="true"></i>
+</button>
 
 </div>
 
@@ -2327,5 +2341,6 @@ try {
 }
 </script>
 
+  <script type="module" src="js/notifications-shell.js"></script>
 </body>
 </html>

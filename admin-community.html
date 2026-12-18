@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#edf5ff">
+  <title>Community Moderation | MailMart Admin</title>
+  <link rel="icon" type="image/jpeg" href="https://res.cloudinary.com/wfcrf1ps/image/upload/f_auto,q_auto,w_128/v1786979320/WhatsApp_Image_2026-08-16_at_11.41.57_PM.jpg">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/light-theme.css">
+  <link rel="stylesheet" href="css/community.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/mailmart-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MailMart">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="css/pwa.css">
+  <script type="module" blocking="render" src="js/theme.js"></script>
+  <script type="module" src="js/pwa.js"></script>
+</head>
+<body class="mm-light-theme">
+  <div id="moderationLoading" class="community-loading" role="status" aria-live="polite">
+    <span class="community-spinner" aria-hidden="true"></span><p>Checking administrator access…</p>
+  </div>
+  <main class="community-shell" id="moderationApp" hidden>
+    <header class="community-topbar">
+      <a class="community-brand" href="admin.html"><span class="community-mark" aria-hidden="true">M</span><span>MailMart <small>Moderation</small></span></a>
+      <nav class="community-nav" aria-label="Administration">
+        <a href="admin.html">Sales Review</a>
+        <a href="admin-notifications.html">Notifications</a>
+        <a href="community.html">Community</a>
+      </nav>
+    </header>
+    <section class="community-intro">
+      <div><p class="community-eyebrow">MEMBER SAFETY</p><h1>Community reports</h1><p>Review posts reported by verified MailMart members. Removing a post hides it from community feeds; reports remain available to admins for audit.</p></div>
+      <div class="community-stats"><strong id="openReportCount">0</strong> open reports</div>
+    </section>
+    <div id="moderationNotice" class="community-notice" role="status" aria-live="polite" hidden></div>
+    <section id="reportList" class="moderation-list" aria-live="polite"><div class="community-empty">Loading reports…</div></section>
+  </main>
+  <script type="module" src="js/admin-community-page.js"></script>
+  <script type="module" src="js/notifications-shell.js"></script>
+</body>
+</html>

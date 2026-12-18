@@ -8,7 +8,14 @@
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/referrals.css">
     <link rel="stylesheet" href="css/light-theme.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/mailmart-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MailMart">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="css/pwa.css">
   <script type="module" blocking="render" src="js/theme.js"></script>
+  <script type="module" src="js/pwa.js"></script>
 </head>
 <body class="mm-light-theme">
 <div id="loadingScreen"><div class="spinner"></div><p>Checking administrator access…</p></div>
@@ -65,5 +72,6 @@
     </div>
 </main>
 <script type="module" src="js/admin-referrals-page.js"></script>
+  <script type="module" src="js/notifications-shell.js"></script>
 </body>
 </html>
