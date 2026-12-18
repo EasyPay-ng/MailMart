@@ -1,0 +1,105 @@
+/* Install prompt shared by the marketing, member, marketplace and admin pages. */
+.mm-pwa-install {
+  position: fixed;
+  z-index: 60;
+  left: 18px;
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #0873dc;
+  border-radius: 999px;
+  color: #fff;
+  background: linear-gradient(120deg, #0b74ec, #0753c8);
+  box-shadow: 0 10px 28px rgba(8, 72, 159, .26);
+  font: 800 11px/1 Inter, Arial, sans-serif;
+  cursor: pointer;
+  transition: transform .18s ease, box-shadow .18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.mm-pwa-install[hidden], [data-pwa-install][hidden] { display: none !important; }
+.mm-pwa-install:hover { transform: translateY(-2px); box-shadow: 0 14px 32px rgba(8, 72, 159, .32); }
+.mm-pwa-install:focus-visible, [data-pwa-install]:focus-visible { outline: 3px solid #65c9ff; outline-offset: 3px; }
+.mm-pwa-install-icon { font-size: 17px; line-height: 1; }
+body.nav-open .mm-pwa-install { display: none; }
+body.has-floating-socials .mm-pwa-install { bottom: calc(138px + env(safe-area-inset-bottom)); }
+body.mm-light-theme:not(.market-body) .mm-pwa-install { color: #fff !important; }
+
+.mm-install-dialog {
+  width: min(440px, calc(100vw - 28px));
+  max-width: none;
+  max-height: min(82dvh, 680px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #d4e1f0;
+  border-radius: 22px;
+  color: #e4eefc;
+  background: #142238;
+  box-shadow: 0 28px 90px rgba(1, 12, 31, .44);
+  font-family: Inter, Arial, sans-serif;
+}
+.mm-install-dialog::backdrop { background: rgba(3, 12, 27, .64); backdrop-filter: blur(5px); }
+.mm-install-dialog[open] { animation: mm-install-in .18s ease-out; }
+@keyframes mm-install-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+.mm-install-dialog-inner { padding: 23px 24px 22px; }
+.mm-install-dialog header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.mm-install-dialog h2 { margin: 0; color: #fff; font-size: 19px; line-height: 1.25; letter-spacing: -.35px; }
+.mm-install-dialog .mm-install-subtitle { margin: 8px 0 17px; color: #aabbd2; font-size: 12px; line-height: 1.65; }
+.mm-install-dialog ol { display: grid; gap: 11px; margin: 0; padding-left: 22px; color: #e2ecf8; font-size: 12px; line-height: 1.6; }
+.mm-install-dialog li::marker { color: #69d8ff; font-weight: 900; }
+.mm-install-dialog .mm-install-close {
+  width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center;
+  padding: 0; border: 1px solid #344a67; border-radius: 10px; color: #e4eefc;
+  background: #1d304b; font-size: 19px; cursor: pointer;
+}
+.mm-install-dialog .mm-install-done {
+  width: 100%; min-height: 43px; margin-top: 21px; border: 0; border-radius: 12px;
+  color: #fff; background: linear-gradient(120deg, #0b74ec, #0753c8);
+  font: 800 12px Inter, Arial, sans-serif; cursor: pointer;
+}
+body.mm-light-theme:not(.market-body) .mm-install-dialog { color: #142b4d; background: #fff; }
+body.mm-light-theme:not(.market-body) .mm-install-dialog h2 { color: #142b4d !important; }
+body.mm-light-theme:not(.market-body) .mm-install-dialog .mm-install-subtitle,
+body.mm-light-theme:not(.market-body) .mm-install-dialog ol { color: #506783 !important; }
+body.mm-light-theme:not(.market-body) .mm-install-dialog .mm-install-close { color: #244768; background: #f2f7fd; border-color: #d4e1f0; }
+body.mm-light-theme:not(.market-body) .mm-install-dialog .mm-install-done { color: #fff !important; }
+
+.mm-home-install {
+  color: #fff !important;
+  border: 1px solid rgba(255,255,255,.16) !important;
+}
+
+.offline-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 28px 18px;
+  text-align: center;
+}
+.offline-card { width: min(520px, 100%); padding: clamp(26px, 5vw, 48px); border: 1px solid #d9e6f5; border-radius: 26px; background: rgba(255,255,255,.96); box-shadow: 0 22px 70px rgba(18,57,105,.14); }
+.offline-mark { width: 68px; height: 68px; margin: 0 auto 18px; border-radius: 20px; object-fit: cover; }
+.offline-card h1 { margin: 0 0 10px; color: #142b4d; font-size: clamp(27px, 6vw, 38px); letter-spacing: -.7px; }
+.offline-card p { margin: 0 auto 22px; color: #506783; font-size: 14px; line-height: 1.7; }
+.offline-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.offline-actions a { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; padding: 0 16px; border-radius: 12px; color: #0753b8; background: #eef6ff; font-size: 12px; font-weight: 800; text-decoration: none; }
+.offline-actions a.primary { color: #fff; background: linear-gradient(120deg, #0b74ec, #0753c8); }
+body:not(.mm-light-theme) .offline-card { border-color: #2c425f; background: #142238; }
+body:not(.mm-light-theme) .offline-card h1 { color: #edf5ff; }
+body:not(.mm-light-theme) .offline-card p { color: #b2c2d8; }
+body:not(.mm-light-theme) .offline-actions a:not(.primary) { color: #c8d9ef; background: #20344f; }
+body.mm-light-theme:not(.market-body) .offline-card h1 { color: #142b4d !important; }
+body.mm-light-theme:not(.market-body) .offline-card p { color: #506783 !important; }
+body.mm-light-theme:not(.market-body) .offline-actions a { color: #0753b8 !important; }
+body.mm-light-theme:not(.market-body) .offline-actions a.primary { color: #fff !important; }
+
+@media (max-width: 560px) {
+  .mm-pwa-install { left: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); min-height: 40px; padding: 0 12px; font-size: 10px; }
+  body.has-floating-socials .mm-pwa-install { bottom: calc(132px + env(safe-area-inset-bottom)); }
+  .mm-install-dialog-inner { padding: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mm-pwa-install, .mm-install-dialog[open] { animation: none; transition: none; }
+}

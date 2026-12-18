@@ -151,12 +151,54 @@ can notify only the real seller for an order, while admins can notify only the
 buyer for an approved cancellation or fulfillment refund. This prevents
 arbitrary client-generated mail.
 
+## PWA installation
+
+MailMart can be installed from its **Install app** button, which is available on
+every site page and repeated in the marketing home-page hero. On supported
+Android/desktop browsers it opens the native install prompt; on iPhone/iPad it
+shows the Safari **Share → Add to Home Screen** steps. The button hides after the
+browser reports that the PWA is installed.
+
+`manifest.webmanifest` sets the app name, standalone display mode, `/`-relative
+scope and branded 192/512-pixel icons. `sw.js` precaches the static page shell,
+styles and local scripts, refreshes same-origin files when online, and shows
+`offline.html` when an uncached route is opened without a connection. The PWA
+shell can open offline, but sign-in, account data, checkout and Firebase-backed
+features still require internet access. The worker derives its scope from its
+registration so the same files work from GitHub Pages' `/MailMart/` subpath.
+
+## Community
+
+`community.html` provides a verified-member social feed with short text posts and
+optional compressed JPEG images stored as base64 data URLs in Firestore. The
+Following timeline contains only posts and reposts from accounts the member
+follows. Discover shows recent published posts and reposts, with controls to
+follow their authors. Posts are limited to 800 text
+characters and one image data URL of at most 420,000 characters.
+
+A verified email is required by both the interface and `firestore.rules` to
+publish, follow, like, repost or report. Follows are stored at
+`users/{uid}/following/{targetUid}`; likes and reposts are per-member subdocuments
+under each `communityPosts/{postId}`. Every follow, like or repost is paired in
+the same transaction with an immutable, recipient-scoped `socialActivities`
+record. The rules validate the actor, recipient, profile display name, matching
+action, timestamp and post counters, so clients cannot forge notifications or
+change counts independently.
+
+Members can report another member's post once. Administrators review open
+reports at `admin-community.html`, dismiss a report or remove the post; removed
+posts disappear from member feeds while the report stays available for audit.
+The required post, repost, report and recipient-activity composite indexes are
+listed in `firestore.indexes.json`.
+
 ## Notifications
 
 MailMart has a notification centre: a bell (top bar on the dashboard, a floating
-button elsewhere) with a feed of order events, plus system notifications in the
-phone's notification shade. The administrator decides which events exist and
-what they say, at **Admin → Notifications** (`admin-notifications.html`).
+button elsewhere) with a feed of commerce events and administrator announcements,
+plus browser system notifications while a MailMart page is open and permission is
+granted. Closed-app phone alerts use the scheduled ntfy worker, not native Web
+Push/FCM. The administrator can edit event wording and send an **all-member
+announcement** at **Admin → Notifications** (`admin-notifications.html`).
 
 The switchboard is a single Firestore document, `settings/notifications`:
 
@@ -185,15 +227,26 @@ services cover social-account and email-code requests; seller verification
 covers approval and rejection; administrators get new orders awaiting payment.
 Each can be turned off or reworded independently. The four `audiences` switches
 are master switches: turning “Buyer” off silences every buyer event everywhere
-without discarding the wording saved for it. `{orderId}`, `{item}`,
-`{total}`, `{statusLabel}`, `{buyer}` and `{seller}` are filled in per order.
-Saving takes effect on every open page immediately (the client watches the
-document); a missing or half-saved document falls back to the catalogue
-defaults in `js/notification-policy.js` rather than breaking the bell.
+without discarding the wording saved for it. `{orderId}`, `{item}`, `{total}`,
+`{statusLabel}`, `{buyer}`, `{seller}` and `{actor}` are available placeholders.
+Community follow, like and repost events are based on verified actions and can
+be disabled or reworded like the commerce events. Saving takes effect on every
+open page immediately (the client watches the document); a missing or half-saved
+document falls back to the catalogue defaults in `js/notification-policy.js`
+rather than breaking the bell.
 
-No rules change is needed: `settings/*` is already readable by every signed-in
-user and writable only by an administrator, so the browser cannot re-enable an
-event or edit its own wording.
+Administrators can also send a one-off announcement to all members from the same
+page. The latest 50 notices are stored in `settings/announcements`, which signed-in
+members can read and only administrators can write. Open in-app feeds update live
+when that channel is enabled; opted-in ntfy phones can receive the notice on the
+next scheduled run when phone alerts are enabled and configured. The feed shows
+announcements as unread even when a member was away when they were published.
+
+Firestore rules keep `settings/*` readable to signed-in users and writable only
+by administrators, so the browser cannot re-enable an event or edit its own
+wording. Community rules additionally require verified email for posts, follows,
+likes, reposts and reports, and tie each private activity record to its matching
+action in the same atomic write.
 
 ### What actually delivers an alert
 
@@ -204,9 +257,10 @@ never disagree about what happened.
 **1. The in-app bell (while a MailMart page is open).** The page keeps live
 listeners on the records the person's rules already allow: their orders as
 buyer and seller, their wallet ledger, their service requests, their
-verification document — plus platform-wide orders and service requests for an
-administrator. A status the administrator enabled appears in the feed, and the
-browser's Notification API raises a system alert. `sw.js` supplies the click
+verification document and recipient-scoped community activity — plus
+platform-wide orders and service requests for an administrator. A status or
+activity the administrator enabled appears in the feed, and the browser's
+Notification API raises a system alert. `sw.js` supplies the click
 handler and the `ServiceWorkerRegistration.showNotification` path Android
 Chrome requires.
 
@@ -214,11 +268,14 @@ Chrome requires.
 runs `scripts/notify-worker.mjs` every five minutes. It is the only part of
 MailMart with server privileges. Each run:
 
-1. reads `settings/notifications`;
-2. scans the records whose `updatedAt` is inside the look-back window
-   (`orders`, `transactions`, `socialRequests`, `rentals`, `kyc`);
+1. reads `settings/notifications` and recent announcements in
+   `settings/announcements`;
+2. scans records whose `updatedAt` or `createdAt` is inside the look-back
+   window (`orders`, `transactions`, `socialRequests`, `rentals`, `kyc`,
+   `socialActivities`);
 3. builds the same alerts the bell would, resolving each event's recipients
-   (buyer, seller, account holder, or every administrator);
+   (buyer, seller, account holder, every administrator, or opted-in recipients
+   for an all-member broadcast);
 4. skips anyone who has not opted in, then **groups what is left by person**;
 5. posts one message per person — a lone alert keeps its exact wording, two or
    more become a short digest (`MailMart · 3 updates` with one line each);

@@ -7,7 +7,7 @@
 // What it does, in order:
 //   1. Reads settings/notifications — the administrator's policy.
 //   2. Finds records updated since the last look-back window (orders, wallet
-//      ledger rows, service requests, seller verification).
+//      ledger rows, service requests, seller verification) and recent broadcasts.
 //   3. Folds them through js/notification-policy.js, the same pure module the
 //      in-app bell uses, so the two can never disagree about what happened.
 //   4. Resolves each alert's recipients and keeps only those who opted into
@@ -38,7 +38,8 @@ import {
   resolvePolicy,
   collectAlerts,
   buildDigest,
-  notificationKey
+  notificationKey,
+  timestampMs
 } from "../js/notification-policy.js";
 
 const LOOKBACK_MINUTES = Math.max(5, Number(process.env.LOOKBACK_MINUTES || 20));
@@ -79,6 +80,20 @@ async function changedSince(db, collectionName, since) {
     return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
   } catch (error) {
     console.warn(`Could not scan ${collectionName}:`, error.message);
+    return [];
+  }
+}
+
+async function socialActivitiesSince(db, since) {
+  try {
+    const snap = await db.collection("socialActivities")
+      .where("createdAt", ">", since)
+      .orderBy("createdAt", "desc")
+      .limit(500)
+      .get();
+    return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+  } catch (error) {
+    console.warn("Could not scan community activity:", error.message);
     return [];
   }
 }
@@ -138,14 +153,35 @@ async function main() {
   const sinceMs = Date.now() - LOOKBACK_MINUTES * 60 * 1000;
   const since = Timestamp.fromMillis(sinceMs);
 
-  const [orders, transactions, socialRequests, rentals, kyc, admins] = await Promise.all([
+  const [orders, transactions, socialRequests, rentals, kyc, socialActivities, admins, announcementsDoc] = await Promise.all([
     changedSince(db, "orders", since),
     changedSince(db, "transactions", since),
     changedSince(db, "socialRequests", since),
     changedSince(db, "rentals", since),
     changedSince(db, "kyc", since),
-    adminUids(db)
+    socialActivitiesSince(db, since),
+    adminUids(db),
+    db.doc("settings/announcements").get()
   ]);
+  const savedAnnouncements = announcementsDoc.exists && Array.isArray(announcementsDoc.data().items)
+    ? announcementsDoc.data().items
+    : [];
+  const broadcasts = savedAnnouncements.filter((item) => timestampMs(item?.createdAt) >= sinceMs);
+
+  // Broadcasts go to every device-alert subscriber. Read active registrations
+  // once and reuse them while grouping deliveries with ordinary event alerts.
+  const subscriptions = new Map();
+  if (broadcasts.length) {
+    try {
+      const snapshot = await db.collection("pushSubscriptions").where("enabled", "==", true).get();
+      for (const doc of snapshot.docs) {
+        const subscription = { id: doc.id, ...doc.data() };
+        if (subscription.topic) subscriptions.set(doc.id, subscription);
+      }
+    } catch (error) {
+      console.warn("Could not read phone-alert subscribers for announcements:", error.message);
+    }
+  }
 
   const alerts = collectAlerts({
     orders,
@@ -155,15 +191,17 @@ async function main() {
       ...rentals.map((row) => ({ ...row, _kind: "rentals" }))
     ],
     verifications: kyc,
+    socialActivities,
+    broadcasts,
+    broadcastUids: [...subscriptions.keys()],
     adminUids: admins,
     policy
   }).filter((alert) => alert.at >= sinceMs);
 
   console.log(`Scanned ${orders.length} orders, ${transactions.length} ledger rows, ` +
-    `${socialRequests.length + rentals.length} service requests, ${kyc.length} verifications. ` +
-    `Matched ${alerts.length} alerts.`);
+    `${socialRequests.length + rentals.length} service requests, ${kyc.length} verifications, ` +
+    `${socialActivities.length} community activities, ${broadcasts.length} broadcasts. Matched ${alerts.length} alerts.`);
 
-  const subscriptions = new Map();
   async function subscriptionFor(uid) {
     if (subscriptions.has(uid)) return subscriptions.get(uid);
     const snap = await db.doc(`pushSubscriptions/${uid}`).get();

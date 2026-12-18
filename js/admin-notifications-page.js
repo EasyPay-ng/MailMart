@@ -14,6 +14,7 @@ import {
   resolvePolicy,
   watchNotificationPolicy,
   saveNotificationPolicy,
+  sendAdminBroadcast,
   sendTestNotification
 } from "./notifications.js";
 
@@ -52,7 +53,7 @@ function eventCard(event, settings) {
         <label for="body-${esc(event.id)}">Message</label>
         <textarea id="body-${esc(event.id)}" data-body="${esc(event.id)}" maxlength="300"
                   rows="2">${esc(settings.body)}</textarea>
-        <p class="tokens">Placeholders: {orderId} {item} {total} {statusLabel} {buyer} {seller}</p>
+        <p class="tokens">Placeholders: {orderId} {item} {total} {statusLabel} {buyer} {seller} {actor}</p>
       </div>
     </div>
   </article>`;
@@ -69,13 +70,14 @@ function render(policy) {
   $("channelPhone").checked = policy.channels.phone;
   $("channelDigest").checked = policy.channels.digest;
 
-  const audiences = ["buyer", "seller", "admin"];
+  const audiences = ["buyer", "seller", "account", "admin"];
   $("eventGroups").innerHTML = audiences.map((audience) => {
     const events = EVENT_CATALOG.filter((event) => event.audience === audience);
     if (!events.length) return "";
     const intro = {
       buyer: "Sent to the person who bought the item.",
       seller: "Sent to the seller who listed the item.",
+      account: "Sent to the member whose wallet, service request or community activity changed.",
       admin: "Sent to administrators only."
     }[audience];
     return `<section class="notif-group">
@@ -118,7 +120,9 @@ function markDirty() {
   message("Unsaved changes.", "warn");
 }
 
-document.addEventListener("input", markDirty);
+document.addEventListener("input", (event) => {
+  if (!event.target.closest("#broadcastForm")) markDirty();
+});
 document.addEventListener("change", (event) => {
   const card = event.target.closest(".event-card");
   if (card && event.target.matches("[data-enabled]")) {
@@ -161,6 +165,31 @@ $("testBtn").addEventListener("click", async () => {
   } catch (error) {
     console.error(error);
     message("Test failed: " + error.message, "bad");
+  }
+});
+
+$("broadcastForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const title = $("broadcastTitle").value.trim();
+  const body = $("broadcastBody").value.trim();
+  if (!title || !body) {
+    message("Add both a title and message before sending.", "bad");
+    return;
+  }
+  if (!window.confirm("Send this announcement to all MailMart users? It cannot be recalled after it is published.")) return;
+
+  const button = $("broadcastBtn");
+  button.disabled = true;
+  message("Publishing announcement…");
+  try {
+    await sendAdminBroadcast({ title, body }, adminUser);
+    $("broadcastForm").reset();
+    message("Announcement published. Open in-app feeds update live; if phone alerts are enabled and configured, opted-in phones receive it on the next scheduled run.", "good");
+  } catch (error) {
+    console.error(error);
+    message("Could not publish announcement: " + error.message, "bad");
+  } finally {
+    button.disabled = false;
   }
 });
 

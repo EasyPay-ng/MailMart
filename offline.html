@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#edf5ff">
+  <meta name="description" content="MailMart offline page">
+  <title>You’re offline | MailMart</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/mailmart-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/mailmart-180.png">
+  <link rel="stylesheet" href="css/light-theme.css">
+  <link rel="stylesheet" href="css/pwa.css">
+  <script type="module" blocking="render" src="js/theme.js"></script>
+  <script type="module" src="js/pwa.js"></script>
+</head>
+<body class="mm-light-theme">
+  <main class="offline-page">
+    <section class="offline-card" aria-labelledby="offlineTitle">
+      <img class="offline-mark" src="assets/icons/mailmart-192.png" alt="MailMart">
+      <h1 id="offlineTitle">You’re offline</h1>
+      <p>MailMart saved its app pages on this device, but account data, checkout and sign-in need an internet connection. Reconnect and try again.</p>
+      <div class="offline-actions">
+        <a class="primary" href="index.html">Try MailMart again</a>
+        <a href="marketplace.html">Open the marketplace</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

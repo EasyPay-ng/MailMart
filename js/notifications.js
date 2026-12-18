@@ -1,10 +1,10 @@
 // Notifications — the in-app centre and the device alerts behind it.
 //
-// There is no server in this repository, so "notifications" are built from the
-// Firestore data a signed-in person is already allowed to read: their own
-// orders (as buyer and seller, plus every order for an administrator). A page
-// that mounts the bell keeps a live listener on those orders; when an order
-// enters a status the administrator has enabled, a notification appears.
+// The in-app feed is built from Firestore data the signed-in person is allowed
+// to read: their orders, wallet and service events, private recipient-scoped
+// community activities, and administrator broadcasts. A page that mounts the
+// bell watches those records live; the scheduled Admin-SDK worker separately
+// delivers opted-in phone alerts while the app is closed.
 //
 // What the administrator controls lives in settings/notifications:
 //   channels.inApp    — show the bell and the feed at all
@@ -16,10 +16,11 @@
 //   • While a MailMart tab is open (even in the background), a notification is
 //     raised through the Notification API and the service worker, so it lands
 //     in the phone's notification shade like any other app.
-//   • With every MailMart tab closed there is no process to notice the change.
-//     Delivering that needs Firebase Cloud Messaging plus a Cloud Function that
-//     writes on order changes (and an FCM token per device) — see the README
-//     section "Notifications". Nothing here pretends otherwise.
+//   • With every MailMart tab closed, the scheduled GitHub Actions worker can
+//     send opted-in ntfy phone alerts at roughly five-minute intervals. This is
+//     not native Web Push: in-app/browser alerts need a permitted open browser,
+//     and closed-app phone delivery depends on ntfy, workflow availability, and
+//     the administrator's channel settings (see README "Notifications").
 //
 // Read state is per browser, not per account: keys live in localStorage. That
 // keeps this feature serverless; a cross-device read marker would need a small
@@ -36,6 +37,7 @@ import {
   onSnapshot,
   setDoc,
   deleteDoc,
+  runTransaction,
   serverTimestamp
 } from "./firebase.js";
 import {
@@ -106,6 +108,39 @@ export async function saveNotificationPolicy(policy, user) {
   return payload;
 }
 
+/** Publish an administrator-authored announcement to every signed-in user. */
+export async function sendAdminBroadcast({ title, body }, user) {
+  if (!user) throw new Error("Sign in as an administrator first.");
+  const safeTitle = String(title || "").trim();
+  const safeBody = String(body || "").trim();
+  if (!safeTitle || safeTitle.length > 80) throw new Error("Add a title of 1–80 characters.");
+  if (!safeBody || safeBody.length > 300) throw new Error("Add a message of 1–300 characters.");
+
+  const random = typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID().replace(/-/g, "")
+    : Math.random().toString(36).slice(2, 14);
+  const announcement = {
+    id: `broadcast-${Date.now().toString(36)}-${random}`,
+    title: safeTitle,
+    body: safeBody,
+    audience: "all",
+    createdAt: Date.now()
+  };
+  const ref = doc(db, "settings", "announcements");
+
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    const saved = snapshot.exists() ? snapshot.data() : {};
+    const previous = Array.isArray(saved.items) ? saved.items : [];
+    transaction.set(ref, {
+      version: 1,
+      items: [...previous.filter((item) => item && item.audience === "all"), announcement].slice(-50),
+      updatedAt: serverTimestamp()
+    });
+  });
+  return announcement.id;
+}
+
 /* ------------------------------------------------------------------ */
 /* live order feeds the person is allowed to read                      */
 /* ------------------------------------------------------------------ */
@@ -119,9 +154,9 @@ export async function saveNotificationPolicy(policy, user) {
  * would then alert as if it were new.
  *
  * Only collections the person's security rules already allow are opened:
- * their own orders, their own wallet ledger, their own service requests, their
- * own verification document — plus platform-wide orders and service requests
- * for an administrator.
+ * their own orders, wallet ledger, service requests, verification document and
+ * recipient-scoped social activity — plus platform-wide commerce/service feeds
+ * for an administrator. Broadcasts are in settings/announcements.
  */
 export function watchNotificationSources(user, { isAdmin = false } = {}, onSources, onError = console.error) {
   if (!user) return () => {};
@@ -130,10 +165,12 @@ export function watchNotificationSources(user, { isAdmin = false } = {}, onSourc
     orders: [],
     transactions: [],
     services: [],
-    verifications: []
+    verifications: [],
+    socialActivities: [],
+    broadcasts: []
   };
   const ready = new Set();
-  const expected = ["buyer", "seller", "transactions", "socialRequests", "rentals", "kyc"];
+  const expected = ["buyer", "seller", "transactions", "socialRequests", "rentals", "kyc", "socialActivities", "broadcasts"];
   if (isAdmin) expected.push("allOrders", "allSocial", "allRentals");
   const stops = [];
   let stopped = false;
@@ -169,9 +206,10 @@ export function watchNotificationSources(user, { isAdmin = false } = {}, onSourc
   };
 
   const apply = (name, snap) => {
+    const hasDocument = typeof snap.exists === "function" ? snap.exists() : Boolean(snap.exists);
     const docs = typeof snap.docs?.map === "function"
       ? snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-      : (snap.exists ? [{ id: snap.id, ...snap.data() }] : []);
+      : (hasDocument ? [{ id: snap.id, ...snap.data() }] : []);
     switch (name) {
       case "buyer": {
         const seen = new Set(docs.map((row) => row.id));
@@ -209,6 +247,12 @@ export function watchNotificationSources(user, { isAdmin = false } = {}, onSourc
         break;
       case "kyc":
         state.verifications = docs;
+        break;
+      case "socialActivities":
+        state.socialActivities = docs;
+        break;
+      case "broadcasts":
+        state.broadcasts = Array.isArray(docs[0]?.items) ? docs[0].items : [];
         break;
       default:
         break;
@@ -251,6 +295,13 @@ export function watchNotificationSources(user, { isAdmin = false } = {}, onSourc
   ));
 
   subscribe("kyc", () => doc(db, "kyc", user.uid));
+  subscribe("socialActivities", () => query(
+    collection(db, "socialActivities"),
+    where("recipientUid", "==", user.uid),
+    orderBy("createdAt", "desc"),
+    limit(50)
+  ));
+  subscribe("broadcasts", () => doc(db, "settings", "announcements"));
 
   if (isAdmin) {
     subscribe("allOrders", () => query(
@@ -442,7 +493,7 @@ async function showDeviceNotification(item) {
     tag: item.key,
     icon: ICON,
     badge: ICON,
-    data: { url: "orders.html" }
+    data: { url: item.url || (item.kind === "broadcast" ? "dashboard.html" : "orders.html") }
   };
   try {
     if ("serviceWorker" in navigator) {
@@ -487,6 +538,8 @@ export async function sendTestNotification(policy) {
 
 const CSS = `
 #mmNotifRoot{position:fixed;right:18px;bottom:18px;z-index:9000;font-family:Inter,Arial,sans-serif}
+body.has-floating-socials #mmNotifRoot{right:auto;left:18px}
+body.nav-open #mmNotifRoot{display:none}
 .mm-bell-btn{position:relative;width:54px;height:54px;border-radius:50%;border:1px solid #dbe7f5;
   background:#fff;color:#142b4d;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;
   box-shadow:0 10px 26px rgba(21,69,137,.20);cursor:pointer;transition:transform .18s ease,box-shadow .18s ease}
@@ -532,6 +585,7 @@ const CSS = `
 .mm-bell-foot .mm-note{font-size:10.5px;color:#6e8098 !important;line-height:1.5;width:100%;margin:0}
 @media (max-width:640px){
   #mmNotifRoot{right:12px;bottom:12px}
+  body.has-floating-socials #mmNotifRoot{left:12px}
   .mm-bell-panel,.mm-bell-panel.at-trigger{position:fixed;left:10px;right:10px;top:auto;bottom:78px;width:auto;max-height:68vh}
 }
 @media (prefers-reduced-motion:reduce){ .mm-bell-btn{transition:none} }
@@ -611,7 +665,7 @@ export function mountNotificationBell(user, { isAdmin = false, trigger = null } 
 
   const state = {
     policy: resolvePolicy(null),
-    sources: { orders: [], transactions: [], services: [], verifications: [] },
+    sources: { orders: [], transactions: [], services: [], verifications: [], socialActivities: [], broadcasts: [] },
     items: [],
     read: loadKeySet("read", user.uid),
     alerted: loadKeySet("alerted", user.uid),
@@ -671,7 +725,7 @@ export function mountNotificationBell(user, { isAdmin = false, trigger = null } 
     }
     list.innerHTML = state.items.slice(0, 60).map((item) => {
       const unread = !state.read.has(item.key);
-      return `<button type="button" class="mm-bell-item${unread ? " unread" : ""}" data-key="${escapeHtml(item.key)}">
+      return `<button type="button" class="mm-bell-item${unread ? " unread" : ""}" data-key="${escapeHtml(item.key)}" data-url="${escapeHtml(item.url || "orders.html")}">
         <h4>${unread ? '<span class="mm-bell-dot" aria-hidden="true"></span>' : ""}${escapeHtml(item.title)}</h4>
         <p>${escapeHtml(item.body)}</p>
         <time datetime="${new Date(item.at).toISOString()}">${escapeHtml(relativeTime(item.at))} · ${escapeHtml(AUDIENCE_LABEL[item.audience] || "")}</time>
@@ -742,6 +796,10 @@ export function mountNotificationBell(user, { isAdmin = false, trigger = null } 
       // First run on this browser: everything that already happened is part of
       // the feed, but it is not "new" and must not fire a wall of alerts.
       for (const item of state.items) {
+        // Announcements are intentional broadcasts, so keep them unread for a
+        // member who was away when they were sent; seed historical commerce
+        // events quietly to avoid a first-login alert storm.
+        if (item.kind === "broadcast") continue;
         state.read.add(item.key);
         state.alerted.add(item.key);
       }
@@ -780,7 +838,7 @@ export function mountNotificationBell(user, { isAdmin = false, trigger = null } 
     persist();
     render();
     close();
-    window.location.href = "orders.html";
+    window.location.href = row.dataset.url || "orders.html";
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && state.open) close();

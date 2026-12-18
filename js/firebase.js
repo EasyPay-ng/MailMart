@@ -30,6 +30,7 @@ import {
 import {
   getFirestore,
   collection,
+  collectionGroup,
   doc,
   getDoc,
   getDocs,
@@ -95,6 +96,7 @@ export {
   browserSessionPersistence,
   signOut,
   collection,
+  collectionGroup,
   doc,
   getDoc,
   getDocs,

@@ -61,8 +61,9 @@ test("every catalogue event is valid and defaults are usable", () => {
     assert.ok(!ids.has(event.id), "duplicate event id " + event.id);
     ids.add(event.id);
     assert.ok(["buyer", "seller", "account", "admin"].includes(event.audience), event.id);
-    assert.ok(["order", "transaction", "service", "kyc"].includes(event.source), event.id);
+    assert.ok(["order", "transaction", "service", "kyc", "socialActivity"].includes(event.source), event.id);
     if (event.source === "service") assert.ok(["socialRequests", "rentals"].includes(event.collection), event.id);
+    if (event.source === "socialActivity") assert.ok(["follow", "like", "repost"].includes(event.activityType), event.id);
     if (event.source === "transaction") assert.ok(Array.isArray(event.types) && event.types.length, event.id);
     assert.ok(event.statuses.length > 0, event.id);
     for (const status of event.statuses) {
@@ -281,6 +282,32 @@ test("service requests and seller verification raise their own alerts", () => {
   assert.equal(kyc[0].title, "Seller verification Approved");
 });
 
+test("verified social activity becomes recipient-only follow, like and repost alerts", () => {
+  const socialActivities = [
+    { id: "follow-action-001", type: "follow", actorUid: "new-member", actorName: "Ayo", recipientUid: SELLER, postId: "", createdAt: stamp(9000) },
+    { id: "like-action-001", type: "like", actorUid: "buyer-2", actorName: "Tola", recipientUid: SELLER, postId: "post-1", createdAt: stamp(11000) },
+    { id: "repost-action-01", type: "repost", actorUid: "buyer-3", actorName: "Nneka", recipientUid: SELLER, postId: "post-2", createdAt: stamp(10000) },
+    { id: "self-action-001", type: "follow", actorUid: SELLER, actorName: "Seller", recipientUid: SELLER, postId: "", createdAt: stamp(12000) },
+    { id: "forged-action-1", type: "unknown", actorUid: "member", actorName: "Member", recipientUid: SELLER, postId: "post-3", createdAt: stamp(13000) }
+  ];
+  const alerts = collectAlerts({ socialActivities });
+  assert.deepEqual(alerts.map((alert) => alert.eventId), [
+    "community_post_liked", "community_post_reposted", "community_new_follower"
+  ]);
+  assert.ok(alerts.every((alert) => alert.recipientUids.length === 1 && alert.recipientUids[0] === SELLER));
+  assert.equal(alerts[0].title, "Your post was liked");
+  assert.equal(alerts[0].body, "Tola liked your post.");
+  assert.equal(alerts[0].url, "community.html");
+
+  const feed = buildNotificationItems({ uid: SELLER, socialActivities });
+  assert.equal(feed.length, 3);
+  assert.equal(buildNotificationItems({ uid: "another-member", socialActivities }).length, 0);
+  const muted = resolvePolicy({ audiences: { account: false } });
+  assert.equal(collectAlerts({ socialActivities, policy: muted }).length, 0);
+  const oneOff = resolvePolicy({ events: { community_post_liked: { enabled: false } } });
+  assert.equal(collectAlerts({ socialActivities, policy: oneOff }).length, 2);
+});
+
 test("collectAlerts fans administrator events out to every administrator once", () => {
   const alerts = collectAlerts({
     orders: [order("abc", "pending_payment")],
@@ -297,6 +324,32 @@ test("collectAlerts fans administrator events out to every administrator once", 
   assert.deepEqual(recipientUidsFor(EVENT_CATALOG.find((e) => e.id === "seller_verified"), { uid: "s" }), ["s"]);
   assert.deepEqual(recipientUidsFor(EVENT_CATALOG.find((e) => e.id === "wallet_payout"), { uid: "u" }), ["u"]);
   assert.equal(notificationKey("buyer_paid", "order", "abc"), "buyer_paid:order:abc");
+});
+
+test("admin broadcasts fan out to the requested members as persistent in-app items", () => {
+  const broadcasts = [{
+    id: "launch-1",
+    audience: "all",
+    title: "MailMart update",
+    body: "A new marketplace feature is ready.",
+    createdAt: stamp(12000)
+  }];
+  const alerts = collectAlerts({ broadcasts, broadcastUids: ["member-a", "member-b", "member-a"] });
+  assert.equal(alerts.length, 1, "one broadcast is one alert with a de-duplicated recipient list");
+  assert.equal(alerts[0].key, "admin_broadcast:broadcast:launch-1");
+  assert.deepEqual(alerts[0].recipientUids, ["member-a", "member-b"]);
+  assert.equal(alerts[0].audience, "all");
+  assert.equal(alerts[0].at, 12000);
+
+  const feed = buildNotificationItems({ uid: "member-a", broadcasts });
+  assert.equal(feed.length, 1);
+  assert.equal(feed[0].kind, "broadcast");
+  assert.equal(feed[0].title, "MailMart update");
+  assert.equal(feed[0].url, "dashboard.html");
+  assert.equal(buildNotificationItems({ uid: "someone-else", broadcasts }).length, 1, "all signed-in accounts see global announcements");
+  assert.equal(collectAlerts({ broadcasts, broadcastUids: [] }).length, 0);
+  assert.equal(collectAlerts({ broadcasts: [{ ...broadcasts[0], audience: "buyer" }], broadcastUids: ["member-a"] }).length, 0);
+  assert.equal(collectAlerts({ broadcasts: [{ ...broadcasts[0], body: "" }], broadcastUids: ["member-a"] }).length, 0);
 });
 
 test("phone topics are unguessable enough and reject nonsense ids", () => {
