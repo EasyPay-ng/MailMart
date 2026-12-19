@@ -112,6 +112,21 @@ test("site-wide light/dark preference is loaded on every page and shared across 
   assert.match(lightCss, /\.mm-global-theme-toggle/);
 });
 
+test("dashboard balance-first refresh preserves live hooks and motion accessibility", async () => {
+  const dashboard = await fs.readFile(path.join(root, "dashboard.html"), "utf8");
+  const styles = await fs.readFile(path.join(root, "css/dashboard.css"), "utf8");
+  assert.match(dashboard, /<body class="mm-light-theme dashboard-body">/);
+  assert.match(dashboard, /href="css\/dashboard\.css"/);
+  assert.ok(dashboard.indexOf('class="dashboard-grid"') < dashboard.indexOf('class="stats"'), "wallet is the first dashboard feature");
+  for (const id of ["greeting", "statBalance", "statRequests", "statOrders", "statSales", "walletAv",
+    "walletReceived", "walletSpent", "walletLast", "walletActivity", "orderSnapshot"]) {
+    assert.match(dashboard, new RegExp(`id="${id}"`), "preserve live dashboard target: " + id);
+  }
+  assert.match(styles, /@keyframes dash-aurora/);
+  assert.match(styles, /@media \(max-width: 560px\)/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
+});
+
 test("PWA manifest, install controls and service worker cover every site page", async () => {
   const manifest = JSON.parse(await fs.readFile(path.join(root, "manifest.webmanifest"), "utf8"));
   const worker = await fs.readFile(path.join(root, "sw.js"), "utf8");
@@ -134,7 +149,9 @@ test("PWA manifest, install controls and service worker cover every site page", 
   assert.match(installer, /appinstalled/);
   assert.match(installer, /Add to Home Screen/);
   assert.match(installer, /navigator\.serviceWorker\.register/);
-  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v2"/);
+  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v3"/);
+  assert.match(worker, /"css\/dashboard\.css"/);
+  await fs.access(path.join(root, "css/dashboard.css"));
   assert.doesNotMatch(worker, /community/i);
   assert.match(worker, /cache\.addAll\(APP_FILES\.map\(appUrl\)\)/);
   assert.match(worker, /offline\.html/);
