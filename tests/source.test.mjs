@@ -183,7 +183,7 @@ test("site-wide theme applies immediately, persists after clicks, and is reused 
   assert.equal(accountPage.icon.textContent, "☾");
 });
 
-test("marketplace banners are admin-managed base64 slides", async () => {
+test("marketplace storefront is theme-aware and supports five admin-managed base64 banners", async () => {
   const html = await fs.readFile(path.join(root, "marketplace.html"), "utf8");
   const page = await fs.readFile(path.join(root, "js/marketplace-page.js"), "utf8");
   const admin = await fs.readFile(path.join(root, "admin-marketplace.html"), "utf8");
@@ -192,9 +192,19 @@ test("marketplace banners are admin-managed base64 slides", async () => {
 
   for (const id of ["marketBannerCarousel", "marketBannerEmpty", "marketBannerImage", "marketBannerPrevious", "marketBannerNext",
     "marketBannerDots", "marketBannerPause"]) assert.match(html, new RegExp(`id="${id}"`), id);
-  assert.doesNotMatch(html, /id="themeToggle"/);
+  assert.match(html, /class="mm-global-theme-toggle market-theme-toggle"[^>]*id="themeToggle"/);
+  assert.match(html, /id="marketNotificationButton"/);
+  assert.match(page, /mountNotificationBell\(user,\s*\{ isAdmin: false, trigger: \$\("marketNotificationButton"\) \}\)/);
+  assert.match(html, /class="market-balance-card"[\s\S]*id="walletValue"/);
+  assert.match(html, /id="featuredSection"[\s\S]*id="featuredGrid"/);
+  assert.match(html, /class="market-rewards-banner"[\s\S]*href="referrals\.html"/);
+  assert.match(html, /class="market-bottom-nav"[\s\S]*Wishlist[\s\S]*Account/);
   assert.match(admin, /id="marketBannerFiles"[^>]*multiple/);
-  assert.match(admin, /fileToBase64\(file,\s*\{[\s\S]*?maxBase64Chars:\s*MAX_MARKETPLACE_BANNER_IMAGE_CHARS/);
+  assert.match(admin, /Upload up to five landscape banners/);
+  assert.match(admin, /MAX_MARKETPLACE_BANNERS\s*=\s*5/);
+  assert.match(page, /MAX_MARKETPLACE_BANNERS\s*=\s*5/);
+  assert.match(wallet, /banners\.length > 5[\s\S]*up to five slides/);
+  assert.match(admin, /fileToBase64\(file,\s*\{[\s\S]*?maxEdge:\s*1280,[\s\S]*?quality:\s*0\.7,[\s\S]*?maxBase64Chars:\s*MAX_MARKETPLACE_BANNER_IMAGE_CHARS/);
   assert.match(admin, /MAX_MARKETPLACE_BANNER_TOTAL_CHARS\s*=\s*700000/);
   assert.match(admin, /saveMarketplaceBanners\(banners\)/);
   assert.match(wallet, /settings", MARKETPLACE_BANNERS_SETTINGS_ID/);

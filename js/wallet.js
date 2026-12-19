@@ -183,7 +183,7 @@ export async function loadMarketplaceBanners() {
 }
 
 export async function saveMarketplaceBanners(banners) {
-  if (!Array.isArray(banners) || banners.length > 4) throw new Error("Marketplace banners must be an array of up to four slides.");
+  if (!Array.isArray(banners) || banners.length > 5) throw new Error("Marketplace banners must be an array of up to five slides.");
   await setDoc(
     doc(db, "settings", MARKETPLACE_BANNERS_SETTINGS_ID),
     { banners, updatedAt: serverTimestamp() },
