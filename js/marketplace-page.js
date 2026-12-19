@@ -24,7 +24,7 @@ const ICONS = {
 const FAVORITES_KEY = "mailmart:favorites:v1";
 const CART_KEY = "mailmart:cart:v1";
 const HISTORY_KEY = "mailmart:recent:v1";
-const MAX_MARKETPLACE_BANNERS = 4;
+const MAX_MARKETPLACE_BANNERS = 5;
 const MAX_MARKETPLACE_BANNER_IMAGE_CHARS = 180000;
 const MAX_MARKETPLACE_BANNER_TOTAL_CHARS = 700000;
 const BANNER_ROTATION_MS = 6000;
@@ -36,6 +36,7 @@ let marketplaceBanners = [];
 let activeBannerIndex = 0;
 let bannerRotationTimer = null;
 let bannerRotationPaused = false;
+let bannerTouchStartX = null;
 let bannerPointerInside = false;
 let bannerFocusInside = false;
 let listings = [];
@@ -183,15 +184,29 @@ onAuthStateChanged(auth, (user) => {
   }
   currentUser = user;
   boot();
-  mountNotificationBell(user, { isAdmin: false });
+  mountNotificationBell(user, { isAdmin: false, trigger: $("marketNotificationButton") });
 });
 
 async function boot() {
   onSnapshot(doc(db, "users", currentUser.uid), (snapshot) => {
     balance = Number((snapshot.exists() ? snapshot.data() : {}).balance || 0);
     const wallet = $("walletValue");
+    const walletStatus = $("walletStatus");
     if (wallet) wallet.textContent = formatNaira(balance);
-  }, (error) => console.warn("Wallet preview unavailable", error));
+    if (walletStatus) {
+      walletStatus.classList.remove("unavailable");
+      walletStatus.innerHTML = '<i aria-hidden="true"></i>Live wallet balance';
+    }
+  }, (error) => {
+    console.warn("Wallet preview unavailable", error);
+    const wallet = $("walletValue");
+    const walletStatus = $("walletStatus");
+    if (wallet) wallet.textContent = "—";
+    if (walletStatus) {
+      walletStatus.classList.add("unavailable");
+      walletStatus.textContent = "Balance temporarily unavailable";
+    }
+  });
 
   const [platformSettings, bannerSettings] = await Promise.all([
     loadSettings().catch(() => null),
@@ -267,6 +282,18 @@ function bindPage() {
     if (event.key === "ArrowLeft") { event.preventDefault(); showMarketplaceBanner(activeBannerIndex - 1); }
     else if (event.key === "ArrowRight") { event.preventDefault(); showMarketplaceBanner(activeBannerIndex + 1); }
   });
+  bannerCarousel.addEventListener("touchstart", (event) => {
+    bannerTouchStartX = event.changedTouches[0]?.clientX ?? null;
+  }, { passive: true });
+  bannerCarousel.addEventListener("touchend", (event) => {
+    const startX = bannerTouchStartX;
+    bannerTouchStartX = null;
+    const endX = event.changedTouches[0]?.clientX;
+    if (startX === null || !Number.isFinite(endX)) return;
+    const distance = endX - startX;
+    if (Math.abs(distance) >= 48) showMarketplaceBanner(activeBannerIndex + (distance < 0 ? 1 : -1));
+  }, { passive: true });
+  bannerCarousel.addEventListener("touchcancel", () => { bannerTouchStartX = null; }, { passive: true });
   document.addEventListener("visibilitychange", updateBannerRotation);
   $("search").addEventListener("input", renderCatalog);
   $("sortBy").addEventListener("change", renderCatalog);
@@ -284,8 +311,6 @@ function bindPage() {
   ["dealGrid", "featuredGrid", "trendingGrid", "wishlistGrid", "historyGrid"].forEach((id) => $(id).addEventListener("click", onProductGridClick));
   $("viewAllDeals").addEventListener("click", () => { activeCategory = ""; wishlistOnly = false; buildCategories(); renderCatalog(); $("productsSection").scrollIntoView({ behavior: "smooth" }); });
   $("trendSort").addEventListener("click", () => { $("sortBy").value = "popular"; renderCatalog(); $("productsSection").scrollIntoView({ behavior: "smooth" }); });
-  $("trendingQuick").addEventListener("click", () => $("trendingSection").scrollIntoView({ behavior: "smooth" }));
-  $("wishlistQuick").addEventListener("click", openWishlist);
   $("wishlistHeader").addEventListener("click", openWishlist);
   $("bottomWishlist").addEventListener("click", openWishlist);
   $("closeWishlist").addEventListener("click", closeWishlist);

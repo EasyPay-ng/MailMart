@@ -26,24 +26,30 @@
 <div id="loadingScreen" aria-live="polite"><div class="spinner"></div><p>Opening the MailMart marketplace…</p></div>
 
 <div id="app" hidden>
-  <header class="market-header">
+  <header class="market-header" id="marketTop">
     <div class="market-header-inner">
       <div class="market-topline">
         <a class="market-brand" href="index.html" aria-label="MailMart home">
-          <span class="market-brand-mark" aria-hidden="true">✉</span>
+          <span class="market-brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15h20l-1.7 19H11.7L10 15Z"/><path d="M14 15v-3a6 6 0 0 1 12 0v3"/><path d="M15 28v-8h2l3 4 3-4h2v8"/></svg>
+          </span>
           <span class="market-brand-copy"><strong>MailMart</strong><small>Shop Smart · Sell · Earn · Grow</small></span>
         </a>
         <label class="market-search" for="search">
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="m16.5 16.5 4 4"/></svg>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="m16.5 16.5 4 4"/></svg>
           <input type="search" id="search" placeholder="Search products, brands and more…" autocomplete="off" aria-label="Search products">
           <button class="search-filter" id="filterFocus" type="button" aria-label="Jump to categories">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10m-7 6h4"/><circle cx="8" cy="6" r="2" fill="white"/><circle cx="16" cy="12" r="2" fill="white"/><circle cx="10" cy="18" r="2" fill="white"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10m-7 6h4"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>
           </button>
         </label>
         <div class="market-actions" aria-label="Marketplace actions">
-          <button class="market-icon-button" id="wishlistHeader" type="button" aria-label="Open wishlist"><span aria-hidden="true">♡</span><span class="action-label">Wishlist</span><span class="count" id="favCount" hidden>0</span></button>
-          <button class="market-icon-button" id="cartHeader" type="button" aria-label="Open shopping cart"><span aria-hidden="true">🛒</span><span class="action-label">Cart</span><span class="count" id="cartCount" hidden>0</span></button>
-          <a class="market-icon-button account-link" href="dashboard.html" aria-label="Account"><span aria-hidden="true">♙</span><span class="action-label">Account</span></a>
+          <button class="market-icon-button market-notification-trigger" id="marketNotificationButton" type="button" aria-label="Notifications" title="Notifications">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg><span class="action-label">Alerts</span>
+          </button>
+          <button class="market-icon-button wishlist-header" id="wishlistHeader" type="button" aria-label="Open wishlist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.9c0 5.1-8.8 10.2-8.8 10.2S3.2 14 3.2 8.9A4.2 4.2 0 0 1 11 6.7l1 1 1-1a4.2 4.2 0 0 1 7.8 2.2Z"/></svg><span class="action-label">Wishlist</span><span class="count" id="favCount" hidden>0</span></button>
+          <button class="market-icon-button" id="cartHeader" type="button" aria-label="Open shopping cart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/></svg><span class="action-label">Cart</span><span class="count" id="cartCount" hidden>0</span></button>
+          <a class="market-icon-button account-link" href="dashboard.html" aria-label="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="action-label">Account</span></a>
+          <button class="mm-global-theme-toggle market-theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark theme" title="Switch to dark theme"><span class="mm-theme-toggle-icon" data-theme-icon aria-hidden="true">☾</span><span class="mm-theme-toggle-label" data-theme-label>Dark</span></button>
         </div>
       </div>
       <nav class="market-subnav" aria-label="Main navigation">
@@ -53,23 +59,16 @@
     </div>
   </header>
 
-  <main class="market-shell">
-    <div id="setupNotice" aria-live="polite"></div>
-
-    <aside class="mail-promo-strip" aria-label="MailMart email service">
-      <span class="promo-icon" aria-hidden="true">✉</span>
-      <span>Have eligible email inventory? <strong>Buy, rent or sell through MailMart’s email service.</strong></span>
-      <a href="email-sale.html">Explore email services →</a>
-    </aside>
-
-    <section class="market-banner-carousel" id="marketBannerCarousel" aria-label="Marketplace banners">
+  <main class="market-shell" id="marketContent">
+    <section class="market-banner-carousel" id="marketBannerCarousel" aria-label="Marketplace highlights">
       <div class="market-banner-empty" id="marketBannerEmpty">
         <div class="market-banner-empty-copy">
-          <span>MARKETPLACE HIGHLIGHTS</span>
-          <h2>Good finds are always around the corner.</h2>
-          <p>Featured offers and marketplace updates will appear here.</p>
+          <span>WELCOME TO MAILMART</span>
+          <h2>Shop, sell and earn more.</h2>
+          <p>Discover great products, support local sellers and grow with MailMart.</p>
+          <a class="market-banner-cta" href="#productsSection">Start shopping <span aria-hidden="true">→</span></a>
         </div>
-        <div class="market-banner-empty-art" aria-hidden="true"><span>✦</span><i></i><b></b></div>
+        <div class="market-banner-empty-art" aria-hidden="true"><span>🛍</span><i></i><b></b></div>
       </div>
       <div class="market-banner-stage" id="marketBannerStage" hidden role="group" aria-roledescription="slide">
         <img id="marketBannerImage" alt="" loading="eager">
@@ -83,71 +82,72 @@
       </div>
     </section>
 
-    <section class="market-hero" aria-labelledby="heroTitle">
-      <div class="hero-copy">
-        <span class="hero-eyebrow">Your trusted online marketplace</span>
-        <h1 id="heroTitle">Find your next favourite thing.</h1>
-        <p>Shop from verified sellers, discover real deals and keep every order moving with clear delivery updates.</p>
-        <div class="hero-actions">
-          <a class="hero-btn" href="#productsSection">Shop now <span aria-hidden="true">→</span></a>
-          <a class="hero-btn secondary" href="sell.html">Start selling</a>
-        </div>
+    <div id="setupNotice" aria-live="polite"></div>
+
+    <section class="market-balance-card" aria-label="Wallet balance">
+      <div class="market-balance-icon" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14.5A4.5 4.5 0 0 1 12.5 10H38v29H10a4 4 0 0 1-4-4V14.5A4.5 4.5 0 0 1 10.5 10"/><path d="M6 16h32a4 4 0 0 1 4 4v6H31a5 5 0 0 1 0-10h7"/><circle cx="32" cy="21" r="1" fill="currentColor" stroke="none"/></svg>
       </div>
-      <div class="hero-art" aria-hidden="true">
-        <div class="hero-orbit"></div>
-        <div class="hero-device"><span>🛍️</span></div>
-        <div class="hero-float phone">📱</div><div class="hero-float watch">⌚</div><div class="hero-float tag">SMART SHOPPING<br>EVERY DAY</div>
+      <div class="market-balance-copy">
+        <span class="market-balance-label">Available balance</span>
+        <strong id="walletValue">₦0.00</strong>
+        <span class="market-balance-status" id="walletStatus"><i aria-hidden="true"></i>Live wallet balance</span>
+      </div>
+      <div class="market-balance-actions">
+        <a class="balance-action primary" href="wallet.html#deposit"><span aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 15h.01"/></svg></span>Add money</a>
+        <a class="balance-action" href="wallet.html#withdraw"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></span>Withdraw</a>
       </div>
     </section>
 
-    <section class="section-block" aria-label="Quick links">
+    <section class="section-block market-home-actions" aria-labelledby="quickActionsTitle">
+      <div class="section-head"><div><h2 id="quickActionsTitle">⚡ Quick actions</h2><p>Your marketplace, one tap away.</p></div><a class="section-link" href="#productsSection">Go to marketplace <span aria-hidden="true">→</span></a></div>
       <div class="quick-actions">
-        <a class="quick-action" href="#productsSection"><span class="quick-icon">🛒</span><strong>Shop</strong><small>Browse all products</small></a>
-        <button class="quick-action" id="wishlistQuick" type="button"><span class="quick-icon">♥</span><strong>Wishlist</strong><small>Save for later</small></button>
-        <a class="quick-action" href="orders.html"><span class="quick-icon">◷</span><strong>History</strong><small>Track your orders</small></a>
-        <button class="quick-action" id="trendingQuick" type="button"><span class="quick-icon">↗</span><strong>Trending</strong><small>Popular right now</small></button>
-        <a class="quick-action" href="#featuredSection"><span class="quick-icon">★</span><strong>Featured</strong><small>Promoted picks</small></a>
-        <a class="quick-action" href="services.html"><span class="quick-icon">•••</span><strong>More</strong><small>Explore services</small></a>
+        <a class="quick-action" href="#productsSection"><span class="quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.5 4.5"/></svg></span><strong>Browse</strong><small>Shop products</small></a>
+        <a class="quick-action" href="orders.html"><span class="quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="13" height="17" rx="2"/><path d="M9 8h7M9 12h7M9 16h4M9 3h7"/></svg></span><strong>Track orders</strong><small>Order updates</small></a>
+        <a class="quick-action" href="sell.html"><span class="quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><strong>Sell an item</strong><small>Open your shop</small></a>
+        <a class="quick-action" href="email-sale.html"><span class="quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span><strong>Sell email</strong><small>Email services</small></a>
+        <a class="quick-action" href="wallet.html#history"><span class="quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 9h6M9 13h6M9 17h3"/></svg></span><strong>Transactions</strong><small>Wallet activity</small></a>
       </div>
+    </section>
+
+    <section class="section-block market-featured-section" id="featuredSection" aria-labelledby="featuredTitle">
+      <div class="section-head"><div><h2 id="featuredTitle">🔥 Featured products</h2><p>Promoted picks from MailMart sellers.</p></div><a class="section-link" href="#productsSection">View all <span aria-hidden="true">→</span></a></div>
+      <div class="product-grid" id="featuredGrid" aria-live="polite"></div>
+    </section>
+
+    <section class="market-rewards-banner" aria-label="MailMart rewards">
+      <div class="market-rewards-icon" aria-hidden="true">🎁</div>
+      <div class="market-rewards-copy"><span>MAILMART REWARDS</span><h2>Join MailMart Rewards!</h2><p>Invite friends and earn cash rewards from eligible activity.</p></div>
+      <a href="referrals.html">Explore rewards <span aria-hidden="true">→</span></a>
     </section>
 
     <section class="section-block" aria-labelledby="categoryTitle">
-      <div class="section-head"><div><h2 id="categoryTitle">Shop by category</h2><p>Find what you need, faster.</p></div><a class="section-link" href="#productsSection">All products →</a></div>
+      <div class="section-head"><div><h2 id="categoryTitle">Shop by category</h2><p>Find what you need, faster.</p></div><a class="section-link" href="#productsSection">All products <span aria-hidden="true">→</span></a></div>
       <div class="category-row" id="categoryRow" aria-label="Product categories"></div>
     </section>
 
     <section class="section-block" id="dealsSection" aria-labelledby="dealsTitle">
-      <div class="section-head"><div><h2 id="dealsTitle">🔥 Hot deals</h2><p>Good finds and limited-time offers from MailMart sellers.</p></div><button class="section-link" id="viewAllDeals" type="button">View all →</button></div>
+      <div class="section-head"><div><h2 id="dealsTitle">🔥 Hot deals</h2><p>Good finds and limited-time offers from MailMart sellers.</p></div><button class="section-link" id="viewAllDeals" type="button">View all <span aria-hidden="true">→</span></button></div>
       <div class="product-grid" id="dealGrid" aria-live="polite"></div>
     </section>
 
-    <section class="featured-banner" aria-label="Sell on MailMart">
-      <div class="banner-copy"><span class="banner-label">Turn products into earnings</span><h2>Have something great to sell?</h2><p>Join MailMart sellers, showcase your products and manage your orders from one place.</p></div>
-      <a class="hero-btn" href="sell.html">Start selling <span aria-hidden="true">→</span></a>
-    </section>
-
-    <section class="section-block" id="featuredSection" aria-labelledby="featuredTitle">
-      <div class="section-head"><div><h2 id="featuredTitle">⭐ Featured picks</h2><p>Promoted products currently getting extra visibility.</p></div><a class="section-link" href="#productsSection">Explore marketplace →</a></div>
-      <div class="product-grid" id="featuredGrid" aria-live="polite"></div>
-    </section>
-
     <section class="section-block" id="trendingSection" aria-labelledby="trendingTitle">
-      <div class="section-head"><div><h2 id="trendingTitle">↗ Trending now</h2><p>Products with recent marketplace activity.</p></div><button class="section-link" id="trendSort" type="button">See trends →</button></div>
+      <div class="section-head"><div><h2 id="trendingTitle">↗ Trending now</h2><p>Products with recent marketplace activity.</p></div><button class="section-link" id="trendSort" type="button">See trends <span aria-hidden="true">→</span></button></div>
       <div class="product-grid" id="trendingGrid" aria-live="polite"></div>
     </section>
 
     <section class="section-block" id="wishlistSection" hidden aria-labelledby="wishlistTitle">
-      <div class="section-head"><div><h2 id="wishlistTitle">♡ Your wishlist</h2><p>Saved products, ready when you are.</p></div><button class="section-link" id="closeWishlist" type="button">Show all products →</button></div>
+      <div class="section-head"><div><h2 id="wishlistTitle">♡ Your wishlist</h2><p>Saved products, ready when you are.</p></div><button class="section-link" id="closeWishlist" type="button">Show all products <span aria-hidden="true">→</span></button></div>
       <div class="product-grid" id="wishlistGrid"></div>
     </section>
 
     <section class="section-block" id="historySection" hidden aria-labelledby="historyTitle">
-      <div class="section-head"><div><h2 id="historyTitle">◷ Recently viewed</h2><p>Pick up where you left off.</p></div><button class="section-link" id="closeHistory" type="button">Show all products →</button></div>
+      <div class="section-head"><div><h2 id="historyTitle">◷ Recently viewed</h2><p>Pick up where you left off.</p></div><button class="section-link" id="closeHistory" type="button">Show all products <span aria-hidden="true">→</span></button></div>
       <div class="product-grid" id="historyGrid"></div>
     </section>
 
     <section class="section-block" id="productsSection" aria-labelledby="catalogTitle">
-      <div class="section-head"><div><h2 id="catalogTitle">Shop all products</h2><p id="catalogSubhead">Thoughtful finds from verified MailMart sellers.</p></div><a class="section-link" href="sell.html">Sell a product →</a></div>
+      <div class="section-head"><div><h2 id="catalogTitle">Shop all products</h2><p id="catalogSubhead">Thoughtful finds from verified MailMart sellers.</p></div><a class="section-link" href="sell.html">Sell a product <span aria-hidden="true">→</span></a></div>
       <div class="catalog-toolbar"><span class="result-count" id="resultCount">Loading products…</span><select id="sortBy" aria-label="Sort products"><option value="newest">Newest first</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="popular">Most popular</option></select></div>
       <div class="product-grid" id="productGrid" aria-live="polite"></div>
     </section>
@@ -159,11 +159,11 @@
   </main>
 
   <nav class="market-bottom-nav" aria-label="Mobile marketplace navigation">
-    <a class="bottom-link active" href="#productsSection"><span class="bottom-icon">⌂</span>Home</a>
-    <a class="bottom-link" href="#productsSection"><span class="bottom-icon">🛒</span>Shop</a>
-    <button class="bottom-link" id="bottomWishlist" type="button"><span class="bottom-icon">♡</span>Wishlist<span class="count" id="bottomFavCount" hidden>0</span></button>
-    <a class="bottom-link" href="orders.html"><span class="bottom-icon">◷</span>History</a>
-    <a class="bottom-link" href="dashboard.html"><span class="bottom-icon">♙</span>Account</a>
+    <a class="bottom-link active" href="#marketTop" aria-current="page"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1V10Z"/></svg></span>Home</a>
+    <a class="bottom-link" href="#productsSection"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.2 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/></svg></span>Shop</a>
+    <button class="bottom-link" id="bottomWishlist" type="button"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.8 8.9c0 5.1-8.8 10.2-8.8 10.2S3.2 14 3.2 8.9A4.2 4.2 0 0 1 11 6.7l1 1 1-1a4.2 4.2 0 0 1 7.8 2.2Z"/></svg></span>Wishlist<span class="count" id="bottomFavCount" hidden>0</span></button>
+    <a class="bottom-link" href="orders.html"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span>History</a>
+    <a class="bottom-link" href="dashboard.html"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Account</a>
   </nav>
 </div>
 

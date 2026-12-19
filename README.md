@@ -100,6 +100,11 @@ Sellers apply under **Sell → Verification**. An administrator approves them,
 which sets `isSeller` on their user document — the Firestore rules check that
 flag before allowing listings.
 
+The marketplace home features an administrator-managed carousel of up to five
+photos. Banner uploads are resized, compressed to JPEG, and stored as base64 in
+the dedicated `settings/marketplaceBanners` document; administrators can review
+image descriptions and publish carousel changes from **Marketplace Admin**.
+
 Verified sellers can publish products with up to four photos, variations,
 stock/low-stock indicators, delivery estimates, state-specific delivery fees,
 and optional seller-set weekly or monthly payment plans. MailMart's separate
