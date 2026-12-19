@@ -32,7 +32,7 @@ test("all browser modules and inline module scripts parse, and relative imports 
 });
 
 test("new page scripts have real DOM targets and local entry points", async () => {
-  for (const basename of ["referrals", "admin-referrals", "services", "admin-services", "community", "admin-community"]) {
+  for (const basename of ["referrals", "admin-referrals", "services", "admin-services"]) {
     const html = await fs.readFile(path.join(root, basename + ".html"), "utf8");
     const js = await fs.readFile(path.join(root, "js", basename + "-page.js"), "utf8");
     const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
@@ -41,6 +41,30 @@ test("new page scripts have real DOM targets and local entry points", async () =
       if (/^(?:https?:|data:)/.test(match[1])) continue;
       await fs.access(path.join(root, match[1].split(/[?#]/)[0]));
     }
+  }
+});
+
+test("official MailMart Telegram destination replaces the in-app community feature", async () => {
+  const homepage = await fs.readFile(path.join(root, "index.html"), "utf8");
+  const dashboard = await fs.readFile(path.join(root, "dashboard.html"), "utf8");
+  const marketplace = await fs.readFile(path.join(root, "marketplace.html"), "utf8");
+  const marketplacePage = await fs.readFile(path.join(root, "js/marketplace-page.js"), "utf8");
+  const adminMarketplace = await fs.readFile(path.join(root, "admin-marketplace.html"), "utf8");
+  const admin = await fs.readFile(path.join(root, "admin.html"), "utf8");
+  const notificationsAdmin = await fs.readFile(path.join(root, "admin-notifications.html"), "utf8");
+
+  assert.ok((homepage.match(/https:\/\/t\.me\/MailmartNigeria/g) || []).length >= 4);
+  assert.match(dashboard, /href="https:\/\/t\.me\/MailmartNigeria"[^>]*target="_blank"/);
+  assert.match(marketplace, /href="https:\/\/t\.me\/MailmartNigeria"[^>]*target="_blank"/);
+  assert.match(marketplacePage, /officialTelegram = '<a href="https:\/\/t\.me\/MailmartNigeria"/);
+  assert.match(adminMarketplace, /Official Telegram group:[\s\S]*t\.me\/MailmartNigeria/);
+  assert.doesNotMatch(adminMarketplace, /sTelegram|telegramUrl/);
+  assert.doesNotMatch(admin, /admin-community|Community Reports/);
+  assert.doesNotMatch(notificationsAdmin, /admin-community|Community Reports|community activity/);
+
+  for (const obsolete of ["community.html", "admin-community.html", "css/community.css", "js/community.js",
+    "js/community-page.js", "js/community-policy.js", "js/admin-community-page.js", "tests/community.test.mjs"]) {
+    await assert.rejects(fs.access(path.join(root, obsolete)), { code: "ENOENT" }, obsolete);
   }
 });
 
@@ -98,6 +122,7 @@ test("PWA manifest, install controls and service worker cover every site page", 
   assert.equal(manifest.scope, "./");
   assert.ok(manifest.icons.some((icon) => icon.sizes === "192x192"));
   assert.ok(manifest.icons.some((icon) => icon.sizes === "512x512" && icon.purpose === "maskable"));
+  assert.doesNotMatch(JSON.stringify(manifest), /community/i);
   for (const page of pages) {
     const html = await fs.readFile(path.join(root, page), "utf8");
     assert.match(html, /rel="manifest" href="manifest\.webmanifest"/, page);
@@ -109,6 +134,8 @@ test("PWA manifest, install controls and service worker cover every site page", 
   assert.match(installer, /appinstalled/);
   assert.match(installer, /Add to Home Screen/);
   assert.match(installer, /navigator\.serviceWorker\.register/);
+  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v2"/);
+  assert.doesNotMatch(worker, /community/i);
   assert.match(worker, /cache\.addAll\(APP_FILES\.map\(appUrl\)\)/);
   assert.match(worker, /offline\.html/);
   assert.match(worker, /notificationclick/);
@@ -259,10 +286,8 @@ test("all private service and claim queries have deployable indexes and service 
 
 test("rules keep all legacy/new collection boundaries and balanced delimiters (not a rules compiler)", async () => {
   const text = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
-  for (const collection of ["users", "sales", "presence", "settings", "transactions", "kyc", "listings", "orders", "mail", "referrals", "referralCodes", "affiliateApplications", "referralClaims", "referralAudit", "pushSubscriptions", "socialOffers", "socialRequests", "rentalCategories", "rentals", "rentalInboxes", "rentalCodes", "communityPosts", "socialActivities", "reposts", "likes", "reports"]) assert.match(text, new RegExp("match /" + collection + "/"), collection);
-  assert.match(text, /function verifiedMember\(\)/);
-  assert.match(text, /allow create: if activityShape\(\);/);
-  assert.match(text, /match \/\{path=\*\*\}\/reposts\/\{actorUid\}/);
+  for (const collection of ["users", "sales", "presence", "settings", "transactions", "kyc", "listings", "orders", "mail", "referrals", "referralCodes", "affiliateApplications", "referralClaims", "referralAudit", "pushSubscriptions", "socialOffers", "socialRequests", "rentalCategories", "rentals", "rentalInboxes", "rentalCodes"]) assert.match(text, new RegExp("match /" + collection + "/"), collection);
+  assert.doesNotMatch(text, /communityPosts|socialActivities|socialIdShape|socialUidShape|\/following\/|\/reposts\/|\/likes\/|\/reports\//);
   assert.doesNotMatch(text, /[A-Za-z0-9_]\$\(/, "Build dynamic document IDs first, then interpolate them as a full Firestore path segment.");
   const stripped = text.replace(/'[^'\\]*(?:\\.[^'\\]*)*'|\"[^\"\\]*(?:\\.[^\"\\]*)*\"|\/\/[^\n]*/g, "");
   const stack = [], pair = { ")": "(", "]": "[", "}": "{" };
@@ -298,13 +323,10 @@ test("notification surfaces are wired together (bell, admin policy, phone alerts
   assert.match(notificationModule, /doc\(db, "settings", "announcements"\)/);
   assert.match(notificationModule, /runTransaction\(db/);
   assert.match(notificationModule, /state\.broadcasts/);
-  for (const page of ["index", "login", "register", "services", "referrals", "community", "admin-notifications", "admin-community", "admin-wallet"]) {
+  for (const page of ["index", "login", "register", "services", "referrals", "admin-notifications", "admin-wallet"]) {
     assert.match(await fs.readFile(path.join(root, page + ".html"), "utf8"), /js\/notifications-shell\.js/, page + " global signed-in notifications");
   }
-  assert.match(notificationModule, /socialActivities/);
-  assert.match(await fs.readFile(path.join(root, "js/community.js"), "utf8"), /collectionGroup\(db, "reposts"\)/);
-  assert.match(await fs.readFile(path.join(root, "js/community-page.js"), "utf8"), /data-feed-mode/);
-  assert.match(await fs.readFile(path.join(root, "js/admin-community-page.js"), "utf8"), /moderateCommunityReport/);
+  assert.doesNotMatch(notificationModule, /socialActivities|community/);
 
   const workflow = await fs.readFile(path.join(root, ".github/workflows/notify-cron.yml"), "utf8");
   assert.match(workflow, /scripts\/notify-worker\.mjs/);
@@ -320,7 +342,7 @@ test("notification surfaces are wired together (bell, admin policy, phone alerts
   assert.match(sender, /pushSubscriptions/);
   assert.match(sender, /settings\/announcements/);
   assert.match(sender, /broadcastUids/);
-  assert.match(sender, /socialActivitiesSince/);
+  assert.doesNotMatch(sender, /socialActivities|community activity/);
   assert.match(sender, /notifyLog/);
 
   const rules = await fs.readFile(path.join(root, "firestore.rules"), "utf8");

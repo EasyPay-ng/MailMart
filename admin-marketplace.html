@@ -256,10 +256,9 @@
             <button class="btn" id="saveFeeBtn">Save marketplace fees</button>
             <hr class="divider">
             <h3>Support & social links</h3>
-            <p class="hint">Only saved links are shown publicly. Use official MailMart accounts, beginning with https://.</p>
+            <p class="hint">Official Telegram group: <a href="https://t.me/MailmartNigeria" target="_blank" rel="noopener noreferrer">t.me/MailmartNigeria</a>. Save WhatsApp, YouTube or X links below to publish them.</p>
             <div class="two">
                 <div class="field"><label for="sWhatsApp">WhatsApp URL</label><input type="url" id="sWhatsApp" placeholder="https://wa.me/…"></div>
-                <div class="field"><label for="sTelegram">Telegram URL</label><input type="url" id="sTelegram" placeholder="https://t.me/…"></div>
                 <div class="field"><label for="sYouTube">YouTube URL</label><input type="url" id="sYouTube" placeholder="https://youtube.com/@…"></div>
                 <div class="field"><label for="sX">X URL</label><input type="url" id="sX" placeholder="https://x.com/…"></div>
             </div>
@@ -379,7 +378,6 @@ async function start() {
         $("sHotDealFee").value = settings.hotDealFee ?? 0;
         $("sFeaturedFee").value = settings.featuredFee ?? 0;
         $("sWhatsApp").value = settings.whatsAppUrl || "";
-        $("sTelegram").value = settings.telegramUrl || "";
         $("sYouTube").value = settings.youTubeUrl || "";
         $("sX").value = settings.xUrl || "";
     }
@@ -1048,8 +1046,8 @@ $("saveFeeBtn").addEventListener("click", async () => {
 });
 
 $("saveLinksBtn").addEventListener("click", async () => {
-    const fields = { whatsAppUrl: $("sWhatsApp").value.trim(), telegramUrl: $("sTelegram").value.trim(), youTubeUrl: $("sYouTube").value.trim(), xUrl: $("sX").value.trim() };
-    for (const [label, value] of [["WhatsApp", fields.whatsAppUrl], ["Telegram", fields.telegramUrl], ["YouTube", fields.youTubeUrl], ["X", fields.xUrl]]) {
+    const fields = { whatsAppUrl: $("sWhatsApp").value.trim(), youTubeUrl: $("sYouTube").value.trim(), xUrl: $("sX").value.trim() };
+    for (const [label, value] of [["WhatsApp", fields.whatsAppUrl], ["YouTube", fields.youTubeUrl], ["X", fields.xUrl]]) {
         if (!value) continue;
         try { const url = new URL(value); if (url.protocol !== "https:") throw new Error(); }
         catch { $("linksMsg").innerHTML = `<div class="notice bad">Enter a valid HTTPS ${label} link or leave it blank.</div>`; return; }

@@ -191,10 +191,10 @@ export async function saveMarketplaceBanners(banners) {
   );
 }
 
-/** Publish only the four approved support/social URLs to the public website. */
+/** Publish configurable support/social URLs; the official Telegram URL is fixed in public UI. */
 export async function savePublicSocialLinks(values) {
-  const fields = {};
-  for (const key of ["whatsAppUrl", "telegramUrl", "youTubeUrl", "xUrl"]) {
+  const fields = { telegramUrl: "https://t.me/MailmartNigeria" };
+  for (const key of ["whatsAppUrl", "youTubeUrl", "xUrl"]) {
     const value = String(values?.[key] || "").trim();
     if (value) {
       const url = new URL(value);

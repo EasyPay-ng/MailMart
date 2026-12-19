@@ -1,4 +1,4 @@
-// Image -> base64 helper shared by image-posting surfaces such as the community composer.
+// Image -> base64 helper shared by image-upload surfaces.
 // It downscales client-side before a data URL is stored in Firestore.
 //
 // Why it downscales instead of calling readAsDataURL() on the raw file:
