@@ -1351,6 +1351,7 @@ body::before{
 </style>
     <link rel="stylesheet" href="css/light-theme.css">
     <link rel="stylesheet" href="css/mobile-sidebar.css">
+    <link rel="stylesheet" href="css/dashboard.css">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/mailmart-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1361,7 +1362,7 @@ body::before{
   <script type="module" src="js/pwa.js"></script>
 </head>
 
-<body class="mm-light-theme">
+<body class="mm-light-theme dashboard-body">
 
 <!-- Loading gate (shown until Firebase confirms auth) -->
 <div class="loading-screen" id="loadingScreen">
@@ -1462,6 +1463,7 @@ body::before{
                 <button type="button" class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="sideMenu" aria-label="Open navigation menu">☰</button>
 
                 <div class="greeting">
+                    <div class="greeting-kicker"><span class="signal" aria-hidden="true"></span>Your account, at a glance</div>
                     <h1 id="greeting">Welcome back</h1>
                     <div class="sub" id="greetSub">Here's what's happening with your MailMart account.</div>
                 </div>
@@ -1489,55 +1491,6 @@ body::before{
             </div>
 
         </div>
-
-        <!-- Live account summary -->
-        <section class="stats" aria-label="Account overview">
-
-            <div class="stat">
-                <div class="top">
-                    <span class="lbl">Available Balance</span>
-                    <span class="badge">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M16 12h.01"/><path d="M3 9h18"/></svg>
-                    </span>
-                </div>
-                <div class="val" id="statBalance">₦0.00</div>
-                <div class="trend up"><span id="balanceNote">Live wallet balance</span></div>
-            </div>
-
-            <div class="stat">
-                <div class="top">
-                    <span class="lbl">Wallet Requests</span>
-                    <span class="badge">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="m17 7-5-5-5 5"/><path d="m17 17-5 5-5-5"/></svg>
-                    </span>
-                </div>
-                <div class="val" id="statRequests">0</div>
-                <div class="trend"><span class="muted" id="requestNote">No request waiting</span></div>
-            </div>
-
-            <div class="stat">
-                <div class="top">
-                    <span class="lbl">Active Purchases</span>
-                    <span class="badge">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-                    </span>
-                </div>
-                <div class="val" id="statOrders">0</div>
-                <div class="trend"><span class="muted" id="orderNote">No purchase in progress</span></div>
-            </div>
-
-            <div class="stat">
-                <div class="top">
-                    <span class="lbl">Active Sales</span>
-                    <span class="badge">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-                    </span>
-                </div>
-                <div class="val" id="statSales">0</div>
-                <div class="trend"><span class="muted" id="salesNote">No sale in progress</span></div>
-            </div>
-
-        </section>
 
         <!-- Primary tasks: wallet first, then the actions people use most -->
         <section class="dashboard-grid">
@@ -1600,6 +1553,55 @@ body::before{
                     </a>
                 </div>
             </div>
+        </section>
+
+        <!-- Live account summary -->
+        <section class="stats" aria-label="Account overview">
+
+            <div class="stat">
+                <div class="top">
+                    <span class="lbl">Available Balance</span>
+                    <span class="badge">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M16 12h.01"/><path d="M3 9h18"/></svg>
+                    </span>
+                </div>
+                <div class="val" id="statBalance">₦0.00</div>
+                <div class="trend up"><span id="balanceNote">Live wallet balance</span></div>
+            </div>
+
+            <div class="stat">
+                <div class="top">
+                    <span class="lbl">Wallet Requests</span>
+                    <span class="badge">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="m17 7-5-5-5 5"/><path d="m17 17-5 5-5-5"/></svg>
+                    </span>
+                </div>
+                <div class="val" id="statRequests">0</div>
+                <div class="trend"><span class="muted" id="requestNote">No request waiting</span></div>
+            </div>
+
+            <div class="stat">
+                <div class="top">
+                    <span class="lbl">Active Purchases</span>
+                    <span class="badge">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+                    </span>
+                </div>
+                <div class="val" id="statOrders">0</div>
+                <div class="trend"><span class="muted" id="orderNote">No purchase in progress</span></div>
+            </div>
+
+            <div class="stat">
+                <div class="top">
+                    <span class="lbl">Active Sales</span>
+                    <span class="badge">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                    </span>
+                </div>
+                <div class="val" id="statSales">0</div>
+                <div class="trend"><span class="muted" id="salesNote">No sale in progress</span></div>
+            </div>
+
         </section>
 
         <div class="section-title">
