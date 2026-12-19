@@ -1,22 +1,22 @@
 // MailMart service worker: installable app shell, offline navigation fallback,
 // and the click target for notification-shade alerts. Firebase requests to
 // Google remain outside this worker's same-origin cache by design.
-const CACHE_NAME = "mailmart-app-shell-v1";
+const CACHE_NAME = "mailmart-app-shell-v2";
 const APP_BASE = new URL("./", self.registration.scope);
 
 const APP_FILES = [
   "index.html", "marketplace.html", "dashboard.html", "orders.html", "wallet.html", "sell.html",
-  "services.html", "email-sale.html", "referrals.html", "community.html", "terms.html", "login.html", "register.html",
-  "admin.html", "admin-email.html", "admin-marketplace.html", "admin-notifications.html", "admin-community.html",
+  "services.html", "email-sale.html", "referrals.html", "terms.html", "login.html", "register.html",
+  "admin.html", "admin-email.html", "admin-marketplace.html", "admin-notifications.html",
   "admin-referrals.html", "admin-services.html", "admin-team.html", "admin-wallet.html",
   "subadmin-desk.html", "setup-check.html", "offline.html", "manifest.webmanifest",
   "css/app.css", "css/light-theme.css", "css/marketplace.css", "css/mobile-sidebar.css",
-  "css/pwa.css", "css/referrals.css", "css/services.css", "css/community.css",
-  "js/account.js", "js/admin-notifications-page.js", "js/admin-community-page.js", "js/admin-referrals-page.js", "js/admin-services-page.js",
+  "css/pwa.css", "css/referrals.css", "css/services.css",
+  "js/account.js", "js/admin-notifications-page.js", "js/admin-referrals-page.js", "js/admin-services-page.js",
   "js/admin.js", "js/data/nigeria.js", "js/emaildesk.js", "js/firebase.js", "js/image.js",
   "js/installments.js", "js/marketplace-page.js", "js/marketplace.js", "js/mobile-sidebar.js",
   "js/notification-policy.js", "js/notifications.js", "js/notifications-shell.js", "js/phone-alerts.js",
-  "js/community-policy.js", "js/community.js", "js/community-page.js", "js/pwa.js", "js/referral-policy.js", "js/referral-rewards.js", "js/referrals-page.js",
+  "js/pwa.js", "js/referral-policy.js", "js/referral-rewards.js", "js/referrals-page.js",
   "js/referrals.js", "js/services-page.js", "js/services.js", "js/theme.js", "js/wallet.js",
   "assets/icons/mailmart.svg", "assets/icons/mailmart-180.png", "assets/icons/mailmart-192.png",
   "assets/icons/mailmart-512.png", "assets/icons/mailmart-maskable-512.png"

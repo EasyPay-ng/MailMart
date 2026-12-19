@@ -66,8 +66,7 @@ export const SOURCE_LABEL = {
   order: "Marketplace order",
   transaction: "Wallet",
   service: "Digital service",
-  kyc: "Seller verification",
-  socialActivity: "Community activity"
+  kyc: "Seller verification"
 };
 
 /* ------------------------------------------------------------------ */
@@ -77,11 +76,10 @@ export const SOURCE_LABEL = {
 /**
  * Every event that can raise a notification.
  *
- *   source    order | transaction | service | kyc | socialActivity
+ *   source    order | transaction | service | kyc
  *   statuses  the record statuses that trigger it
  *   types     transaction-only: which ledger `type` values count
  *   collection service-only: "socialRequests" or "rentals"
- *   activityType social-only: "follow", "like" or "repost"
  *   audience  who receives it (recipientFor() below)
  *
  * Placeholders in title/body: orderId, item, total, amount, reference,
@@ -280,41 +278,6 @@ export const EVENT_CATALOG = [
     hint: "Sent when a one-time email code is assigned, delivered, rejected or refunded.",
     title: "Email code {statusLabel}",
     body: "Your {item} code request is now {statusLabel}. Open Services for the next step."
-  },
-
-  /* ------------------------ community activity -------------------- */
-  {
-    id: "community_new_follower",
-    source: "socialActivity",
-    activityType: "follow",
-    audience: "account",
-    statuses: ["created"],
-    label: "New follower",
-    hint: "Sent when a verified member starts following this account.",
-    title: "New follower",
-    body: "{actor} started following you."
-  },
-  {
-    id: "community_post_liked",
-    source: "socialActivity",
-    activityType: "like",
-    audience: "account",
-    statuses: ["created"],
-    label: "Post liked",
-    hint: "Sent when a verified member likes one of your community posts.",
-    title: "Your post was liked",
-    body: "{actor} liked your post."
-  },
-  {
-    id: "community_post_reposted",
-    source: "socialActivity",
-    activityType: "repost",
-    audience: "account",
-    statuses: ["created"],
-    label: "Post reposted",
-    hint: "Sent when a verified member reposts one of your community posts.",
-    title: "Your post was reposted",
-    body: "{actor} reposted your post."
   },
 
   /* ---------------------- seller verification --------------------- */
@@ -575,7 +538,6 @@ export function collectAlerts({
   transactions = [],
   services = [],
   verifications = [],
-  socialActivities = [],
   broadcasts = [],
   broadcastUids = [],
   adminUids = [],
@@ -614,42 +576,6 @@ export function collectAlerts({
         at: timestampMs(record.updatedAt) || timestampMs(record.createdAt) || Date.now()
       });
     }
-  }
-
-  // Social actions are persisted as private, recipient-scoped activity rows.
-  // Firestore rules require each row to match its corresponding follow/like/
-  // repost write, so this layer only formats the already-authorized event.
-  const socialEvents = EVENT_CATALOG.filter((event) => event.source === "socialActivity");
-  for (const activity of socialActivities || []) {
-    if (!activity || typeof activity !== "object") continue;
-    const event = socialEvents.find((candidate) => candidate.activityType === activity.type);
-    if (!event) continue;
-    const settings = resolved.events[event.id];
-    if (!settings || !settings.enabled || resolved.audiences?.[event.audience] === false) continue;
-    const recordId = String(activity.id || activity.activityId || "");
-    const recipientUid = String(activity.recipientUid || "");
-    const actorUid = String(activity.actorUid || "");
-    const actor = String(activity.actorName || "").trim().slice(0, 80);
-    if (!recordId || !recipientUid || !actorUid || actorUid === recipientUid || !actor) continue;
-    const key = notificationKey(event.id, "social", recordId);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const postId = String(activity.postId || "");
-    const values = { actor, post: postId };
-    alerts.push({
-      key,
-      eventId: event.id,
-      source: event.source,
-      audience: event.audience,
-      kind: "social",
-      recordId,
-      status: "created",
-      recipientUids: [recipientUid],
-      title: renderTemplate(settings.title, values),
-      body: renderTemplate(settings.body, values),
-      url: "community.html",
-      at: timestampMs(activity.createdAt) || Date.now()
-    });
   }
 
   // Admin announcements are authored in settings/announcements and fan out to
@@ -691,14 +617,13 @@ export function buildNotificationItems({
   transactions = [],
   services = [],
   verifications = [],
-  socialActivities = [],
   broadcasts = [],
   uid = "",
   isAdmin = false,
   policy
 } = {}) {
   const adminUids = isAdmin && uid ? [uid] : [];
-  return collectAlerts({ orders, transactions, services, verifications, socialActivities, broadcasts, broadcastUids: uid ? [uid] : [], adminUids, policy })
+  return collectAlerts({ orders, transactions, services, verifications, broadcasts, broadcastUids: uid ? [uid] : [], adminUids, policy })
     .filter((alert) => alert.recipientUids.includes(uid))
     .map((alert) => ({
       key: alert.key,

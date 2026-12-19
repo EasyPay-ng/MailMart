@@ -84,20 +84,6 @@ async function changedSince(db, collectionName, since) {
   }
 }
 
-async function socialActivitiesSince(db, since) {
-  try {
-    const snap = await db.collection("socialActivities")
-      .where("createdAt", ">", since)
-      .orderBy("createdAt", "desc")
-      .limit(500)
-      .get();
-    return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-  } catch (error) {
-    console.warn("Could not scan community activity:", error.message);
-    return [];
-  }
-}
-
 async function adminUids(db) {
   try {
     const snap = await db.collection("users").where("isAdmin", "==", true).limit(20).get();
@@ -153,13 +139,12 @@ async function main() {
   const sinceMs = Date.now() - LOOKBACK_MINUTES * 60 * 1000;
   const since = Timestamp.fromMillis(sinceMs);
 
-  const [orders, transactions, socialRequests, rentals, kyc, socialActivities, admins, announcementsDoc] = await Promise.all([
+  const [orders, transactions, socialRequests, rentals, kyc, admins, announcementsDoc] = await Promise.all([
     changedSince(db, "orders", since),
     changedSince(db, "transactions", since),
     changedSince(db, "socialRequests", since),
     changedSince(db, "rentals", since),
     changedSince(db, "kyc", since),
-    socialActivitiesSince(db, since),
     adminUids(db),
     db.doc("settings/announcements").get()
   ]);
@@ -191,7 +176,6 @@ async function main() {
       ...rentals.map((row) => ({ ...row, _kind: "rentals" }))
     ],
     verifications: kyc,
-    socialActivities,
     broadcasts,
     broadcastUids: [...subscriptions.keys()],
     adminUids: admins,
@@ -200,7 +184,7 @@ async function main() {
 
   console.log(`Scanned ${orders.length} orders, ${transactions.length} ledger rows, ` +
     `${socialRequests.length + rentals.length} service requests, ${kyc.length} verifications, ` +
-    `${socialActivities.length} community activities, ${broadcasts.length} broadcasts. Matched ${alerts.length} alerts.`);
+    `${broadcasts.length} broadcasts. Matched ${alerts.length} alerts.`);
 
   async function subscriptionFor(uid) {
     if (subscriptions.has(uid)) return subscriptions.get(uid);

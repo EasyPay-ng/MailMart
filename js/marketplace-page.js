@@ -244,13 +244,16 @@ async function boot() {
 }
 
 function renderSocialLinks(config) {
-  const entries = [["WhatsApp", config.whatsAppUrl], ["Telegram", config.telegramUrl], ["YouTube", config.youTubeUrl], ["X", config.xUrl]]
+  const entries = [["WhatsApp", config.whatsAppUrl], ["YouTube", config.youTubeUrl], ["X", config.xUrl]]
     .filter(([, value]) => {
       try { return new URL(value).protocol === "https:"; } catch { return false; }
     });
   const container = $("marketSocialLinks");
-  container.hidden = !entries.length;
-  container.innerHTML = entries.map(([label, url]) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`).join("");
+  const officialTelegram = '<a href="https://t.me/MailmartNigeria" target="_blank" rel="noopener noreferrer">Telegram Group</a>';
+  container.hidden = false;
+  container.innerHTML = [officialTelegram, ...entries.map(([label, url]) =>
+    `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`
+  )].join("");
 }
 
 function buildCategories() {

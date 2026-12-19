@@ -1,10 +1,10 @@
 // Notifications — the in-app centre and the device alerts behind it.
 //
 // The in-app feed is built from Firestore data the signed-in person is allowed
-// to read: their orders, wallet and service events, private recipient-scoped
-// community activities, and administrator broadcasts. A page that mounts the
-// bell watches those records live; the scheduled Admin-SDK worker separately
-// delivers opted-in phone alerts while the app is closed.
+// to read: their orders, wallet and service events, plus administrator
+// broadcasts. Pages that mount the bell watch these records live; the scheduled
+// Admin-SDK worker separately delivers opted-in phone alerts while the app is
+// closed.
 //
 // What the administrator controls lives in settings/notifications:
 //   channels.inApp    — show the bell and the feed at all
@@ -154,9 +154,9 @@ export async function sendAdminBroadcast({ title, body }, user) {
  * would then alert as if it were new.
  *
  * Only collections the person's security rules already allow are opened:
- * their own orders, wallet ledger, service requests, verification document and
- * recipient-scoped social activity — plus platform-wide commerce/service feeds
- * for an administrator. Broadcasts are in settings/announcements.
+ * their orders, wallet ledger, service requests and verification document, plus
+ * platform-wide commerce/service feeds for administrators. Broadcasts are in
+ * settings/announcements.
  */
 export function watchNotificationSources(user, { isAdmin = false } = {}, onSources, onError = console.error) {
   if (!user) return () => {};
@@ -166,11 +166,10 @@ export function watchNotificationSources(user, { isAdmin = false } = {}, onSourc
     transactions: [],
     services: [],
     verifications: [],
-    socialActivities: [],
     broadcasts: []
   };
   const ready = new Set();
-  const expected = ["buyer", "seller", "transactions", "socialRequests", "rentals", "kyc", "socialActivities", "broadcasts"];
+  const expected = ["buyer", "seller", "transactions", "socialRequests", "rentals", "kyc", "broadcasts"];
   if (isAdmin) expected.push("allOrders", "allSocial", "allRentals");
   const stops = [];
   let stopped = false;
@@ -248,9 +247,6 @@ export function watchNotificationSources(user, { isAdmin = false } = {}, onSourc
       case "kyc":
         state.verifications = docs;
         break;
-      case "socialActivities":
-        state.socialActivities = docs;
-        break;
       case "broadcasts":
         state.broadcasts = Array.isArray(docs[0]?.items) ? docs[0].items : [];
         break;
@@ -295,12 +291,6 @@ export function watchNotificationSources(user, { isAdmin = false } = {}, onSourc
   ));
 
   subscribe("kyc", () => doc(db, "kyc", user.uid));
-  subscribe("socialActivities", () => query(
-    collection(db, "socialActivities"),
-    where("recipientUid", "==", user.uid),
-    orderBy("createdAt", "desc"),
-    limit(50)
-  ));
   subscribe("broadcasts", () => doc(db, "settings", "announcements"));
 
   if (isAdmin) {
@@ -665,7 +655,7 @@ export function mountNotificationBell(user, { isAdmin = false, trigger = null } 
 
   const state = {
     policy: resolvePolicy(null),
-    sources: { orders: [], transactions: [], services: [], verifications: [], socialActivities: [], broadcasts: [] },
+    sources: { orders: [], transactions: [], services: [], verifications: [], broadcasts: [] },
     items: [],
     read: loadKeySet("read", user.uid),
     alerted: loadKeySet("alerted", user.uid),

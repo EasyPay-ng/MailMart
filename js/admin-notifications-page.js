@@ -77,7 +77,7 @@ function render(policy) {
     const intro = {
       buyer: "Sent to the person who bought the item.",
       seller: "Sent to the seller who listed the item.",
-      account: "Sent to the member whose wallet, service request or community activity changed.",
+      account: "Sent to the member whose wallet or digital-service request changed.",
       admin: "Sent to administrators only."
     }[audience];
     return `<section class="notif-group">
