@@ -349,6 +349,39 @@ body::before{
 
 .subs-empty{ font-size:11px; color:#6e849c; padding:4px 2px 14px; }
 
+.verification-panel{
+    margin:0 0 18px;
+    padding:14px;
+    border:1px solid rgba(0,205,255,.18);
+    border-radius:14px;
+    background:rgba(0,130,255,.045);
+}
+
+.verification-head{ display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.verification-label{ font-size:11px; font-weight:800; color:#cfe6fb; }
+.verification-note{ margin-top:5px; color:#8ba3bd; font-size:11px; line-height:1.55; }
+.verification-state{
+    flex-shrink:0; padding:5px 9px; border-radius:999px;
+    border:1px solid rgba(0,205,255,.2); background:rgba(0,130,255,.08);
+    color:#9be3ff; font-size:9px; font-weight:800; text-transform:uppercase;
+}
+.verification-value{
+    margin-top:10px; padding:10px 12px; border-radius:10px;
+    background:rgba(0,0,0,.22); color:#dfeaf6;
+    font:12px/1.5 ui-monospace,Menlo,Consolas,monospace; word-break:break-word;
+}
+.verification-value b{ display:block; margin-bottom:4px; color:#8ba3bd; font:700 9px/1.4 Inter,Arial,sans-serif; text-transform:uppercase; letter-spacing:.5px; }
+.verification-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:11px; }
+.verification-actions .mini-btn{ min-height:34px; padding:0 11px; }
+.seller-reply-panel{ margin:0 0 18px; padding:14px; border:1px solid rgba(255,255,255,.08); border-radius:14px; background:rgba(0,0,0,.14); }
+.seller-reply-label{ display:block; margin-bottom:9px; color:#cfe6fb; font-size:11px; font-weight:800; }
+.seller-reply-row{ display:flex; flex-wrap:wrap; gap:8px; }
+.seller-reply-input{ flex:1 1 220px; min-width:0; height:36px; padding:0 11px; border:1px solid rgba(0,205,255,.18); border-radius:9px; outline:none; color:#eaf4ff; background:rgba(0,0,0,.25); font:11px Inter,Arial,sans-serif; }
+.seller-reply-input:focus{ border-color:#08bfff; }
+.seller-reply-hint{ margin-top:7px; color:#6e849c; font-size:10px; }
+.seller-reply-last{ margin-top:10px; padding:10px; border-radius:9px; color:#dfeaf6; background:rgba(0,130,255,.07); font-size:11px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
+.seller-reply-last b{ display:block; margin-bottom:4px; color:#8ba3bd; font-size:9px; text-transform:uppercase; }
+
 /* actions */
 
 .actions{ display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
@@ -590,6 +623,7 @@ body::before{
 import { auth, db, onAuthStateChanged, signOut, collection, onSnapshot, query, orderBy, doc, updateDoc, serverTimestamp, firestoreErrorHtml, firestoreErrorSummary } from "./js/firebase.js";
 import { adminStatus, showAccessCheckFailure } from "./js/admin.js";
 import { payEmailSale, formatNaira } from "./js/wallet.js";
+import { requestVerification } from "./js/emaildesk.js";
 import { mountMobileSidebar } from "./js/mobile-sidebar.js";
 
 mountMobileSidebar();
@@ -728,6 +762,69 @@ function render(){
     listEl.innerHTML=rows.map(cardHtml).join("");
 }
 
+function verificationPanelHtml(s){
+    const status=s.verificationStatus||"none";
+    const type=s.verificationType==="prompt"?"prompt":"code";
+    const statusText=({
+        none:"Not requested",
+        requested:"Waiting on seller",
+        submitted:"Seller replied",
+        verified:"Verified",
+        failed:"Needs another check"
+    })[status]||status;
+    const notes={
+        none:"Ask the seller for a Google code or sign-in prompt when the account needs an extra verification step.",
+        requested:`A ${type} request is live on the seller’s Sell Email page.`,
+        submitted:`The seller sent a ${type} reply. Review it below and in the submission log.`,
+        verified:"The verification was marked as successful.",
+        failed:"The last verification did not work. You can request another check."
+    };
+    const reply=status==="submitted"&&s.verificationValue
+        ?'<div class="verification-value"><b>Seller reply · '+(type==="prompt"?"prompt":"code")+'</b>'+escapeHtml(s.verificationValue)+'</div>'
+        :"";
+    const canRequest=!["paid","rejected"].includes(s.status);
+    const actions=canRequest
+        ?'<div class="verification-actions">'+
+            '<button class="mini-btn" data-action="request-code" data-id="'+escapeHtml(s.id)+'">'+
+                (status==="requested"&&type==="code"?"Remind seller: code":status==="submitted"?"Request another code":"Ask for code")+
+            '</button>'+
+            '<button class="mini-btn" data-action="request-prompt" data-id="'+escapeHtml(s.id)+'">'+
+                (status==="requested"&&type==="prompt"?"Remind seller: prompt":status==="submitted"?"Request another prompt":"Ask for prompt")+
+            '</button>'+
+          '</div>'
+        :"";
+
+    return '<section class="verification-panel" aria-label="Seller verification">'+
+        '<div class="verification-head">'+
+            '<div><div class="verification-label">Verification</div>'+
+                '<div class="verification-note">'+escapeHtml(notes[status]||"Verification update")+'</div></div>'+
+            '<span class="verification-state">'+escapeHtml(statusText)+'</span>'+
+        '</div>'+reply+actions+
+    '</section>';
+}
+
+function sellerReplyPanelHtml(s){
+    const id=escapeHtml(s.id);
+    const previous=s.adminReply
+        ?'<div class="seller-reply-last"><b>Last sent'+(s.adminReplyAt?' · '+escapeHtml(fmtTime(s.adminReplyAt)):"")+'</b>'+escapeHtml(s.adminReply)+'</div>'
+        :"";
+    const canReply=!["paid","rejected"].includes(s.status);
+    const form=canReply
+        ?'<div class="seller-reply-row">'+
+            '<input class="seller-reply-input" id="seller-reply-'+id+'" type="text" maxlength="200" autocomplete="off" placeholder="Enter a code or short message">'+
+            '<button class="mini-btn" type="button" data-action="send-reply" data-id="'+id+'">Send to seller</button>'+
+          '</div>'+
+          '<div class="seller-reply-hint">The seller will see this live on the Sell Email page.</div>'
+        :"";
+    const title=canReply
+        ?'<label class="seller-reply-label" for="seller-reply-'+id+'">Send a code or message to the seller</label>'
+        :'<div class="seller-reply-label">Last code or message sent</div>';
+
+    return '<section class="seller-reply-panel" aria-label="Message the seller">'+
+        title+form+previous+
+    '</section>';
+}
+
 function cardHtml(s){
 
     const subs=(s.submissions||[]);
@@ -787,6 +884,8 @@ function cardHtml(s){
 
         '<div class="subs-title">Additional submissions <span class="num">'+subs.length+'</span></div>'+
         '<div class="subs">'+subsHtml+'</div>'+
+        verificationPanelHtml(s)+
+        sellerReplyPanelHtml(s)+
 
         '<div class="actions">'+actions+'</div>'+
     '</div>';
@@ -825,6 +924,67 @@ listEl.addEventListener("click",async(e)=>{
             span.textContent=saleData[id]?saleData[id].password:"";
             span.dataset.shown="1";
             showBtn.textContent="Hide";
+        }
+        return;
+    }
+
+    if(action==="send-reply"){
+        const sale=allSales.find(s=>s.id===id);
+        const input=document.getElementById("seller-reply-"+id);
+        const reply=input?.value.trim()||"";
+        if(!sale||!adminUser){
+            alert("That sale is no longer loaded — reload the page.");
+            return;
+        }
+        if(!reply){
+            alert("Enter a code or short message for the seller.");
+            input?.focus();
+            return;
+        }
+        const oldLabel=btn.textContent;
+        btn.disabled=true;
+        btn.textContent="Sending…";
+        try{
+            await updateDoc(doc(db,"sales",id),{
+                adminReply:reply.slice(0,200),
+                adminReplyAt:serverTimestamp(),
+                adminReplyBy:adminUser.email||adminUser.uid,
+                updatedAt:serverTimestamp()
+            });
+        }catch(err){
+            console.error(err);
+            alert(firestoreErrorSummary(err,"the seller reply"));
+        }finally{
+            if(btn.isConnected){
+                btn.disabled=false;
+                btn.textContent=oldLabel;
+            }
+        }
+        return;
+    }
+
+    /* The admin can ask the seller for a code or prompt without leaving the
+       sales screen. The seller's existing live page receives this request. */
+    if(action==="request-code"||action==="request-prompt"){
+        const sale=allSales.find(s=>s.id===id);
+        if(!sale||!adminUser){
+            alert("That sale is no longer loaded — reload the page.");
+            return;
+        }
+        const requestedType=action==="request-prompt"?"prompt":"code";
+        const oldLabel=btn.textContent;
+        btn.disabled=true;
+        btn.textContent="Sending…";
+        try{
+            await requestVerification(sale,requestedType,adminUser);
+        }catch(err){
+            console.error(err);
+            alert(firestoreErrorSummary(err,"the verification request"));
+        }finally{
+            if(btn.isConnected){
+                btn.disabled=false;
+                btn.textContent=oldLabel;
+            }
         }
         return;
     }

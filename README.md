@@ -144,17 +144,23 @@ are seeded.
 
 ### Seller email notifications
 
-Sellers are emailed when they receive an order, and buyers receive a status/refund notice after an administrator reviews a paid-order cancellation or issues a fulfillment-failure refund. These use the **Trigger Email** extension, which watches documents in `mail`. Install it with:
+Sellers are emailed when they receive an order, and buyers receive a status/refund notice after an administrator reviews a paid-order cancellation or issues a fulfillment-failure refund. General event and announcement emails use this same **Trigger Email** extension, which watches documents in `mail`. The browser queues only the narrowly authorized transactional notices; the scheduled Admin SDK worker queues general notification messages after applying the administrator's channel and event policy. Install the extension with:
 
 ```sh
 firebase ext:install firebase/firestore-send-email --project mailmartz
 ```
 
-It needs SMTP credentials, and it requires the Blaze plan. The extension runs
-with admin privileges, so the `mail` rules constrain browser writes: buyers
-can notify only the real seller for an order, while admins can notify only the
-buyer for an approved cancellation or fulfillment refund. This prevents
-arbitrary client-generated mail.
+It needs working SMTP credentials, and it requires the Blaze plan. The code
+assumes the extension is watching the `mail` collection; it does not install the
+extension, set its SMTP credentials, or verify delivery. Confirm the extension
+instance and send a test before leaving **Admin → Notifications → Email
+notifications** enabled. Without it, general email documents are only queued,
+not delivered. The extension runs with admin privileges, so the `mail` rules
+constrain browser writes: buyers can notify only the real seller for an order,
+while admins can notify only the buyer for an approved cancellation or
+fulfillment refund. The scheduled worker uses the Admin SDK and its own
+server-side policy/recipient checks, never a browser write, for general
+notifications.
 
 ## PWA installation
 
@@ -184,9 +190,10 @@ not depend on administrator-configured social links.
 MailMart has a notification centre: a bell (top bar on the dashboard, a floating
 button elsewhere) with a feed of commerce events and administrator announcements,
 plus browser system notifications while a MailMart page is open and permission is
-granted. Closed-app phone alerts use the scheduled ntfy worker, not native Web
-Push/FCM. The administrator can edit event wording and send an **all-member
-announcement** at **Admin → Notifications** (`admin-notifications.html`).
+granted. Closed-app email alerts go to members’ registered account addresses;
+optional phone alerts use the scheduled ntfy worker, not native Web Push/FCM. The
+administrator can edit event wording, enable/disable email, and send an
+**all-member announcement** at **Admin → Notifications** (`admin-notifications.html`).
 
 The switchboard is a single Firestore document, `settings/notifications`:
 
@@ -195,7 +202,7 @@ The switchboard is a single Firestore document, `settings/notifications`:
   "version": 1,
   "channels": {
     "inApp": true, "browser": true, "sound": true,
-    "phone": true, "digest": true
+    "email": true, "phone": true, "digest": true
   },
   "audiences": { "buyer": true, "seller": true, "account": true, "admin": true },
   "events": {
@@ -224,9 +231,10 @@ in `js/notification-policy.js` rather than breaking the bell.
 Administrators can also send a one-off announcement to all members from the same
 page. The latest 50 notices are stored in `settings/announcements`, which signed-in
 members can read and only administrators can write. Open in-app feeds update live
-when that channel is enabled; opted-in ntfy phones can receive the notice on the
-next scheduled run when phone alerts are enabled and configured. The feed shows
-announcements as unread even when a member was away when they were published.
+when that channel is enabled; email recipients are queued from registered account
+profiles, and opted-in ntfy phones can receive the notice on a scheduled run when
+the relevant channel is enabled. The feed shows announcements as unread even when
+a member was away when they were published.
 
 Firestore rules keep `settings/*` readable to signed-in users and writable only
 by administrators, so the browser cannot re-enable an event or edit its own
@@ -234,37 +242,52 @@ wording.
 
 ### What actually delivers an alert
 
-Two paths, one policy. Both read the same `settings/notifications`, and both
-fold records through `js/notification-policy.js`, so the bell and the phone can
-never disagree about what happened.
+Three paths share one policy: the browser feed, scheduled email and optional
+phone alerts. The scheduled worker folds records through the same pure
+`js/notification-policy.js` module as the in-app bell.
 
 **1. The in-app bell (while a MailMart page is open).** The page keeps live
 listeners on the records the person's rules already allow: their orders as
 buyer and seller, their wallet ledger, their service requests, and their
 verification document — plus platform-wide orders and service requests for an
 administrator. A status or activity the administrator enabled appears in the
-feed, and the browser's
-Notification API raises a system alert. `sw.js` supplies the click
-handler and the `ServiceWorkerRegistration.showNotification` path Android
-Chrome requires.
+feed, and the browser's Notification API raises a system alert. `sw.js` supplies
+the click handler and the `ServiceWorkerRegistration.showNotification` path
+Android Chrome requires.
 
-**2. Phone alerts (with MailMart closed).** `.github/workflows/notify-cron.yml`
-runs `scripts/notify-worker.mjs` every five minutes. It is the only part of
-MailMart with server privileges. Each run:
+**2. Scheduled email (with MailMart closed).**
+`.github/workflows/notify-cron.yml` runs `scripts/notify-worker.mjs` every five
+minutes. For each enabled event it resolves the member's registered address from
+`users/{uid}.email` and queues one email per person in the `mail` collection.
+A lone alert keeps its configured wording; multiple alerts become a short
+digest. Turning **Channels → Email notifications** off stops new general
+notification emails without affecting the in-app bell or phone channel.
 
-1. reads `settings/notifications` and recent announcements in
-   `settings/announcements`;
-2. scans records whose `updatedAt` or `createdAt` is inside the look-back
-   window (`orders`, `transactions`, `socialRequests`, `rentals` and `kyc`);
-3. builds the same alerts the bell would, resolving each event's recipients
-   (buyer, seller, account holder, every administrator, or opted-in recipients
-   for an all-member broadcast);
-4. skips anyone who has not opted in, then **groups what is left by person**;
-5. posts one message per person — a lone alert keeps its exact wording, two or
-   more become a short digest (`MailMart · 3 updates` with one line each);
-6. writes a `notifyLog/{event}:{kind}:{record}::{uid}` row for *every* alert the
-   message covered, so a re-run, an overlapping window, or a digest cut short
-   for length can never send the same alert twice.
+The worker uses a stable mail-document ID and commits the email queue row and
+its channel-specific `notifyLog` records together, so an interrupted run does
+not enqueue the same digest twice. A queue row means “handed to the extension”,
+not “delivered to the inbox”: Firebase Trigger Email must be installed and
+configured with SMTP credentials. It is a separate Firebase service from this
+worker, requires the Blaze plan, and is not installed/configuration-verified by
+this code change. If the extension is not ready, the worker can create queue
+rows but that alone will not send email. Email defaults on when there is no
+saved notification policy, so configure the extension first or turn the email
+switch off until it is ready.
+
+The worker scans changed commerce records over the configured look-back window
+(default 20 minutes). Recent all-member announcements are retried for up to 24
+hours, and email queueing is capped at `MAX_EMAILS_PER_RUN` (default 250 per
+run). Any remaining announcement recipients stay eligible for a later run.
+The email channel uses the email address on the MailMart profile; it does not
+expose a user-editable email field or an SMTP credential to the browser.
+
+**3. Optional phone alerts (with MailMart closed).** The same scheduled worker
+can publish to ntfy for members who opted in. It resolves the same enabled
+records and recipients, groups pending alerts by person, and posts one message
+per person — a lone alert keeps its exact wording, two or more become a short
+digest (`MailMart · 3 updates` with one line each). Phone deliveries keep the
+legacy `notifyLog/{event}:{kind}:{record}::{uid}` key; email logs use a separate
+`::email` suffix, so one channel never suppresses the other.
 
 Customers opt in on **Dashboard → Phone alerts**: it registers a long random
 topic on `pushSubscriptions/{uid}` and walks them through three steps. On
@@ -279,9 +302,11 @@ any topic through the rules — that is there for support and auditing, and
 subscribing your own phone to a customer's topic would put their order alerts on
 your device.)
 
-Choosing ntfy was deliberate: it needs no third-party signup, so the only
-credential anywhere is the `FIREBASE_SERVICE_ACCOUNT` GitHub Secret that the
-rules-deploy workflow already uses. The trade-offs, stated plainly:
+For the optional phone path, ntfy needs no third-party signup or extra account;
+the scheduled sender uses the `FIREBASE_SERVICE_ACCOUNT` GitHub Secret already
+used by the rules-deploy workflow. Email is separate and needs the SMTP
+credentials configured on Firebase Trigger Email, as described above. The ntfy
+trade-offs, stated plainly:
 
 - **Minutes, not seconds.** GitHub's shortest schedule is five minutes and runs
   can queue under load.
@@ -318,25 +343,31 @@ workstation instead.
 
 The one thing no workflow can supply is the `FIREBASE_SERVICE_ACCOUNT`
 repository secret. If it is already set (the rules deploy uses the same one),
-phone alerts start with the next scheduled run. If it is missing, the sender's
-run summary says exactly that and nothing is sent; the in-app bell is unaffected.
+the scheduled sender can queue email and publish opted-in phone alerts. If it is
+missing, the run summary says exactly that and nothing is sent; the in-app bell
+is unaffected. Separately, email needs the Firebase Trigger Email extension and
+working SMTP credentials before you leave **Email notifications** enabled; the
+GitHub secret does not configure that extension.
 
 ### Trying it quickly
 
-1. Sign in as an administrator, open **Admin → Notifications**, and leave
-   “Order dispatched” enabled.
-2. On a phone, sign in as the buyer, tap the bell and choose **Enable device
-   alerts**.
-3. As the seller or an administrator, mark that order shipped. The buyer's open
-   page shows a “Order Update · Your order #… has been dispatched!” alert in
-   the shade, and the bell badge increments.
-4. For the closed-app path, have the buyer open **Dashboard → Phone alerts**,
-   turn them on, and subscribe to the topic in the ntfy app. Then ship another
-   order: the alert arrives within about five minutes even with no MailMart tab
-   open.
+1. Install and configure Firebase Trigger Email with SMTP credentials, then
+   verify a test email before enabling the channel. The existing setup command
+   is in [Seller email notifications](#seller-email-notifications).
+2. Sign in as an administrator, open **Admin → Notifications**, leave
+   “Order dispatched” enabled, and make sure **Email notifications** is on.
+3. Ship a test order. The buyer's email address from `users/{uid}.email` should
+   receive “Order Update” after the scheduled worker queues it and the extension
+   processes it. The buyer's open page also shows the in-app notice.
+4. Optionally, on a phone, sign in as the buyer, open **Dashboard → Phone
+   alerts**, turn them on, and subscribe to the topic in the ntfy app. A later
+   test order can then arrive within about five minutes even with no MailMart
+   tab open.
 
-`tests/notifications.test.mjs` covers the policy merge, audience separation,
-templates, ordering and de-duplication offline; it needs no Firebase.
+`tests/notifications.test.mjs` covers policy merge, audience separation, event
+matching, digests and de-duplication offline. `tests/notification-email.test.mjs`
+covers address validation, escaped email content and stable mail queue IDs; both
+suites need no Firebase.
 
 ## Referrals and affiliates
 

@@ -112,19 +112,63 @@ test("site-wide light/dark preference is loaded on every page and shared across 
   assert.match(lightCss, /\.mm-global-theme-toggle/);
 });
 
-test("dashboard balance-first refresh preserves live hooks and motion accessibility", async () => {
+test("dashboard separates admin campaigns from internal promos and preserves live account hooks", async () => {
   const dashboard = await fs.readFile(path.join(root, "dashboard.html"), "utf8");
   const styles = await fs.readFile(path.join(root, "css/dashboard.css"), "utf8");
+  const banners = await fs.readFile(path.join(root, "js/marketplace-banners.js"), "utf8");
   assert.match(dashboard, /<body class="mm-light-theme dashboard-body">/);
   assert.match(dashboard, /href="css\/dashboard\.css"/);
-  assert.ok(dashboard.indexOf('class="dashboard-grid"') < dashboard.indexOf('class="stats"'), "wallet is the first dashboard feature");
+  assert.match(dashboard, /id="dashboardBannerCarousel"[\s\S]*id="dashboardBannerLink"/);
+  assert.match(dashboard, /mountMarketplaceBannerCarousel\("dashboard"\)/);
+  assert.match(dashboard, /id="dashboardBackBtn"[\s\S]*?Back/);
+  assert.match(dashboard, /dashboardBackBtn\.addEventListener\("click"[\s\S]*?window\.history\.back\(\)/);
+  const dashboardIds = [...dashboard.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(new Set(dashboardIds).size, dashboardIds.length, "dashboard IDs must remain unique");
+  for (const match of dashboard.matchAll(/\$\("([^"]+)"\)/g)) {
+    assert.ok(dashboardIds.includes(match[1]), "dashboard script target exists: " + match[1]);
+  }
+  assert.match(dashboard, /id="dashboardPromoCarousel"[\s\S]*data-promo-slide/);
+  assert.match(dashboard, /id="dashboardPromoPrevious"[\s\S]*id="dashboardPromoNext"[\s\S]*id="dashboardPromoPause"/);
+  const dashboardRoutes = [...dashboard.matchAll(/class="dashboard-promo-slide [^"]+" href="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(dashboardRoutes, ["marketplace.html", "email-sale.html", "services.html#panel-rental", "referrals.html"]);
+  assert.match(dashboard, /class="dashboard-bottom-nav"[\s\S]*Home[\s\S]*Market[\s\S]*Wallet[\s\S]*Notifications[\s\S]*Settings/);
   for (const id of ["greeting", "statBalance", "statRequests", "statOrders", "statSales", "walletAv",
     "walletReceived", "walletSpent", "walletLast", "walletActivity", "orderSnapshot"]) {
     assert.match(dashboard, new RegExp(`id="${id}"`), "preserve live dashboard target: " + id);
   }
-  assert.match(styles, /@keyframes dash-aurora/);
+  assert.match(banners, /element\("Carousel"\)/);
+  assert.match(banners, /recordEvent\(banner, "impressions"\)/);
+  assert.match(banners, /trackMarketplaceBannerEvent\(banner\.id, "clicks"\)/);
+  assert.match(styles, /body\.dashboard-body \[hidden\]\s*\{\s*display:\s*none !important/);
   assert.match(styles, /@media \(max-width: 560px\)/);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(styles, /dashboard-bottom-nav/);
+});
+
+test("email sale verification requests sync between seller and admin without masking a saved sale as a Firestore error", async () => {
+  const seller = await fs.readFile(path.join(root, "email-sale.html"), "utf8");
+  const admin = await fs.readFile(path.join(root, "admin-email.html"), "utf8");
+  const desk = await fs.readFile(path.join(root, "js/emaildesk.js"), "utf8");
+
+  assert.match(seller, /function setVerification\(data\)/);
+  assert.match(seller, /function renderAdminReply\(data\)/);
+  assert.match(seller, /adminReplyText"\)\.textContent=message/);
+  assert.match(seller, /verifyForm\.addEventListener\("submit"/);
+  assert.match(seller, /submitVerification\(currentSale,value\)/);
+  assert.match(seller, /Could not sync your sale status/);
+  assert.match(admin, /import \{ requestVerification \} from "\.\/js\/emaildesk\.js"/);
+  assert.match(admin, /data-action="request-code"/);
+  assert.match(admin, /data-action="request-prompt"/);
+  assert.match(admin, /data-action="send-reply"/);
+  assert.match(admin, /adminReply:reply\.slice\(0,200\)/);
+  assert.match(admin, /await requestVerification\(sale,requestedType,adminUser\)/);
+  assert.match(desk, /export async function requestVerification\(job, type, user\)/);
+
+  const writeAt = seller.indexOf("ref=await addDoc(collection(db,\"sales\")");
+  const writeCatchAt = seller.indexOf("}catch(err){", writeAt);
+  const renderAt = seller.indexOf("loadSale(ref.id", writeCatchAt);
+  assert.ok(writeAt >= 0 && writeCatchAt > writeAt && renderAt > writeCatchAt,
+    "sale rendering stays outside the Firestore write catch so UI errors do not report a false database failure");
 });
 
 test("PWA manifest, install controls and service worker cover every site page", async () => {
@@ -149,8 +193,10 @@ test("PWA manifest, install controls and service worker cover every site page", 
   assert.match(installer, /appinstalled/);
   assert.match(installer, /Add to Home Screen/);
   assert.match(installer, /navigator\.serviceWorker\.register/);
-  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v3"/);
+  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v6"/);
   assert.match(worker, /"css\/dashboard\.css"/);
+  assert.match(worker, /"js\/marketplace-banner-policy\.js"/);
+  assert.match(worker, /"js\/marketplace-banners\.js"/);
   await fs.access(path.join(root, "css/dashboard.css"));
   assert.doesNotMatch(worker, /community/i);
   assert.match(worker, /cache\.addAll\(APP_FILES\.map\(appUrl\)\)/);
@@ -227,35 +273,43 @@ test("site-wide theme applies immediately, persists after clicks, and is reused 
   assert.equal(accountPage.icon.textContent, "☾");
 });
 
-test("marketplace storefront is theme-aware and supports five admin-managed base64 banners", async () => {
+test("marketplace storefront is restored, theme-aware, and mounts safe admin-managed banner campaigns", async () => {
   const html = await fs.readFile(path.join(root, "marketplace.html"), "utf8");
   const page = await fs.readFile(path.join(root, "js/marketplace-page.js"), "utf8");
+  const carousel = await fs.readFile(path.join(root, "js/marketplace-banners.js"), "utf8");
+  const policy = await fs.readFile(path.join(root, "js/marketplace-banner-policy.js"), "utf8");
   const admin = await fs.readFile(path.join(root, "admin-marketplace.html"), "utf8");
   const wallet = await fs.readFile(path.join(root, "js/wallet.js"), "utf8");
   const css = await fs.readFile(path.join(root, "css/marketplace.css"), "utf8");
 
-  for (const id of ["marketBannerCarousel", "marketBannerEmpty", "marketBannerImage", "marketBannerPrevious", "marketBannerNext",
+  for (const id of ["marketBannerCarousel", "marketBannerEmpty", "marketBannerImage", "marketBannerLink", "marketBannerPrevious", "marketBannerNext",
     "marketBannerDots", "marketBannerPause"]) assert.match(html, new RegExp(`id="${id}"`), id);
   assert.match(html, /class="mm-global-theme-toggle market-theme-toggle"[^>]*id="themeToggle"/);
   assert.match(html, /id="marketNotificationButton"/);
   assert.match(page, /mountNotificationBell\(user,\s*\{ isAdmin: false, trigger: \$\("marketNotificationButton"\) \}\)/);
-  assert.match(html, /class="market-balance-card"[\s\S]*id="walletValue"/);
+  assert.match(html, /class="market-hero"[\s\S]*id="heroTitle"/);
   assert.match(html, /id="featuredSection"[\s\S]*id="featuredGrid"/);
   assert.match(html, /class="market-rewards-banner"[\s\S]*href="referrals\.html"/);
   assert.match(html, /class="market-bottom-nav"[\s\S]*Wishlist[\s\S]*Account/);
   assert.match(admin, /id="marketBannerFiles"[^>]*multiple/);
   assert.match(admin, /Upload up to five landscape banners/);
-  assert.match(admin, /MAX_MARKETPLACE_BANNERS\s*=\s*5/);
-  assert.match(page, /MAX_MARKETPLACE_BANNERS\s*=\s*5/);
+  assert.match(policy, /MAX_MARKETPLACE_BANNERS = 5/);
+  assert.match(policy, /MAX_MARKETPLACE_BANNER_IMAGE_CHARS = 180000/);
+  assert.match(policy, /MAX_MARKETPLACE_BANNER_TOTAL_CHARS = 700000/);
   assert.match(wallet, /banners\.length > 5[\s\S]*up to five slides/);
   assert.match(admin, /fileToBase64\(file,\s*\{[\s\S]*?maxEdge:\s*1280,[\s\S]*?quality:\s*0\.7,[\s\S]*?maxBase64Chars:\s*MAX_MARKETPLACE_BANNER_IMAGE_CHARS/);
-  assert.match(admin, /MAX_MARKETPLACE_BANNER_TOTAL_CHARS\s*=\s*700000/);
+  assert.match(admin, /data-market-banner-link/);
+  assert.match(admin, /normalizeMarketplaceBannerLink\(linkValues\.get\(index\) \?\? banner\.link, location\.href\)/);
+  assert.match(admin, /loadMarketplaceBannerAnalytics/);
+  assert.match(admin, /click-through rate/);
   assert.match(admin, /saveMarketplaceBanners\(banners\)/);
   assert.match(wallet, /settings", MARKETPLACE_BANNERS_SETTINGS_ID/);
-  assert.match(page, /loadMarketplaceBanners\(\)/);
-  assert.match(page, /emptyState\.hidden = false/);
-  assert.match(page, /stage\.hidden = true/);
-  assert.match(page, /setInterval\(\(\) => showMarketplaceBanner/);
+  assert.match(page, /mountMarketplaceBannerCarousel\("market"\)/);
+  assert.match(carousel, /loadMarketplaceBanners\(\)/);
+  assert.match(carousel, /empty\.hidden = false/);
+  assert.match(carousel, /stage\.hidden = true/);
+  assert.match(carousel, /setInterval\(\(\) => showBanner/);
+  assert.match(carousel, /external links must use HTTPS|normalizeMarketplaceBanners/);
   assert.match(css, /body\.market-body\[data-theme="dark"\]/);
   assert.match(await fs.readFile(path.join(root, "css/light-theme.css"), "utf8"), /body\.market-body\[data-theme="dark"\] \.mm-global-theme-toggle/);
 });
@@ -315,7 +369,7 @@ test("rules keep all legacy/new collection boundaries and balanced delimiters (n
   assert.equal(stack.length, 0);
 });
 
-test("notification surfaces are wired together (bell, admin policy, phone alerts, sender)", async () => {
+test("notification surfaces are wired together (bell, email and optional phone delivery)", async () => {
   const admin = await fs.readFile(path.join(root, "admin.html"), "utf8");
   assert.match(admin, /href="admin-notifications\.html"/);
   assert.match(admin, /mountNotificationBell\(user,\{isAdmin:true\}\)/);
@@ -331,11 +385,14 @@ test("notification surfaces are wired together (bell, admin policy, phone alerts
   assert.match(dashboard, /mountPhoneAlerts\(user/);
 
   const adminPage = await fs.readFile(path.join(root, "admin-notifications.html"), "utf8");
-  for (const id of ["channelInApp", "channelBrowser", "channelSound", "channelPhone", "channelDigest",
+  for (const id of ["channelInApp", "channelBrowser", "channelSound", "channelEmail", "channelPhone", "channelDigest",
     "audienceBuyer", "audienceSeller", "audienceAccount", "audienceAdmin", "broadcastForm", "broadcastTitle", "broadcastBody", "broadcastBtn"]) {
     assert.match(adminPage, new RegExp(`id="${id}"`), id);
   }
-  assert.match(await fs.readFile(path.join(root, "js/admin-notifications-page.js"), "utf8"), /sendAdminBroadcast\(/);
+  assert.match(adminPage, /requires Firebase Trigger Email and working SMTP credentials/);
+  const adminNotificationsPage = await fs.readFile(path.join(root, "js/admin-notifications-page.js"), "utf8");
+  assert.match(adminNotificationsPage, /email: \$\("channelEmail"\)\.checked/);
+  assert.match(adminNotificationsPage, /sendAdminBroadcast\(/);
   const notificationModule = await fs.readFile(path.join(root, "js/notifications.js"), "utf8");
   assert.match(notificationModule, /doc\(db, "settings", "announcements"\)/);
   assert.match(notificationModule, /runTransaction\(db/);
@@ -349,18 +406,28 @@ test("notification surfaces are wired together (bell, admin policy, phone alerts
   assert.match(workflow, /scripts\/notify-worker\.mjs/);
   assert.match(workflow, /FIREBASE_SERVICE_ACCOUNT/);
   assert.match(workflow, /cron: "\*\/5 \* \* \* \*"/);
+  assert.match(workflow, /MAX_EMAILS_PER_RUN/);
 
   const sender = await fs.readFile(path.join(root, "scripts/notify-worker.mjs"), "utf8");
   assert.match(sender, /collectAlerts\(/);
-  // One message per person: the sender must group before publishing.
+  // One message per person: the sender must group before queueing or publishing.
   assert.match(sender, /buildDigest\(/);
   assert.match(sender, /channels\.digest/);
-  assert.match(sender, /pending/);
+  assert.match(sender, /channels\.email/);
+  assert.match(sender, /queueEmail\(/);
+  assert.match(sender, /notificationMailDocumentId/);
+  assert.match(sender, /mail\/\$\{/);
+  assert.match(sender, /users\/\$\{/);
+  assert.match(sender, /MAX_EMAILS/);
   assert.match(sender, /pushSubscriptions/);
   assert.match(sender, /settings\/announcements/);
   assert.match(sender, /broadcastUids/);
   assert.doesNotMatch(sender, /socialActivities|community activity/);
   assert.match(sender, /notifyLog/);
+  const emailSender = await fs.readFile(path.join(root, "scripts/notification-email.mjs"), "utf8");
+  assert.match(emailSender, /buildNotificationEmail/);
+  assert.match(emailSender, /escapeHtml/);
+  assert.match(await fs.readFile(path.join(root, "README.md"), "utf8"), /not installed\/configuration-verified by/);
 
   const rules = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
   assert.match(rules, /match \/pushSubscriptions\/\{userId\}/);

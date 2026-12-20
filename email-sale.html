@@ -591,6 +591,18 @@ body::before{
 
 .status-note b{ color:#fff; }
 
+.admin-reply{
+    margin-top:12px;
+    padding:14px 15px;
+    border:1px solid rgba(0,213,255,.28);
+    border-radius:13px;
+    background:linear-gradient(135deg,rgba(0,130,255,.12),rgba(0,213,255,.05));
+}
+.admin-reply[hidden]{ display:none; }
+.admin-reply-title{ color:#9be3ff; font-size:11px; font-weight:800; margin-bottom:6px; }
+.admin-reply-text{ color:#e7f2ff; font-size:13px; line-height:1.6; white-space:pre-wrap; word-break:break-word; }
+.admin-reply-meta{ color:#7e96b0; font-size:10px; margin-top:6px; }
+
 /* ---------- Additional submission ---------- */
 
 .add-area{
@@ -752,6 +764,11 @@ body::before{
 }
 
 .success-box.show{ display:block; }
+.success-box.bad{
+    color:#ff9aa9;
+    background:rgba(255,50,80,.07);
+    border-color:rgba(255,90,110,.24);
+}
 
 /* ---------- Responsive ---------- */
 
@@ -954,6 +971,12 @@ body::before{
                 <b>complete your sale</b>. You can also reach the <b>admin</b> anytime to speed things up.
             </div>
 
+            <div class="admin-reply" id="adminReply" hidden>
+                <div class="admin-reply-title">Message or code from MailMart</div>
+                <div class="admin-reply-text" id="adminReplyText"></div>
+                <div class="admin-reply-meta" id="adminReplyAt"></div>
+            </div>
+
             <div class="verify-box" id="verifyBox">
                 <div class="verify-title" id="verifyTitle">Queued</div>
                 <div class="verify-help" id="verifyHelp"></div>
@@ -1110,6 +1133,75 @@ function setStatus(status){
     note.innerHTML=msg;
 }
 
+function renderAdminReply(data){
+    const panel=document.getElementById("adminReply");
+    const message=String(data?.adminReply||"").trim();
+    if(!message){
+        panel.hidden=true;
+        return;
+    }
+
+    panel.hidden=false;
+    document.getElementById("adminReplyText").textContent=message;
+    const rawTime=data.adminReplyAt;
+    let date=null;
+    try{
+        date=rawTime&&typeof rawTime.toDate==="function"?rawTime.toDate():rawTime?new Date(rawTime):null;
+    }catch{}
+    document.getElementById("adminReplyAt").textContent=
+        date&&Number.isFinite(date.getTime())?"Sent "+date.toLocaleString():"Sent by the MailMart team";
+}
+
+/* The admin may request a one-time code or send a short reply to the seller.
+   Both messages arrive live through the sale document. */
+function setVerification(data){
+    renderAdminReply(data);
+    const status=String(data?.verificationStatus||"none");
+    const type=data?.verificationType==="prompt"?"prompt":"code";
+    const box=document.getElementById("verifyBox");
+    const title=document.getElementById("verifyTitle");
+    const help=document.getElementById("verifyHelp");
+    const wait=document.getElementById("verifyWait");
+    const waitText=document.getElementById("verifyWaitText");
+    const form=document.getElementById("verifyForm");
+    const label=document.getElementById("verifyLabel");
+    const input=document.getElementById("verifyInput");
+    const button=document.getElementById("verifyBtn");
+    const success=document.getElementById("verifySuccess");
+
+    box.classList.toggle("show",status!=="none");
+    success.classList.remove("show","bad");
+    form.style.display=status==="requested"?"block":"none";
+    wait.style.display=status==="submitted"?"flex":"none";
+    input.value=status==="requested"?input.value:"";
+
+    if(status==="requested"){
+        title.textContent=type==="prompt"?"Google sign-in prompt requested":"Google code requested";
+        help.textContent=type==="prompt"
+            ? "Approve the sign-in prompt on your device, then type done below. If Google shows a different message, describe it."
+            : "The MailMart team is waiting for the one-time code Google sent to you. Enter it below so the team can continue.";
+        label.textContent=type==="prompt"?"Prompt response":"Google verification code";
+        input.placeholder=type==="prompt"?"Type done or describe the prompt":"Enter the code";
+        input.autocomplete=type==="prompt"?"off":"one-time-code";
+        button.textContent=type==="prompt"?"Send response to admin":"Send code to admin";
+    }else if(status==="submitted"){
+        title.textContent="Reply sent";
+        help.textContent=type==="prompt"
+            ? "Your prompt response has reached the MailMart team. Keep the account accessible while they verify it."
+            : "Your code has reached the MailMart team. Keep the account accessible while they verify it.";
+        waitText.textContent="Waiting for the MailMart team to review your reply.";
+    }else if(status==="verified"){
+        title.textContent="Verification complete";
+        help.textContent="The MailMart team has confirmed the verification. Your sale status will update here.";
+    }else if(status==="failed"){
+        title.textContent="Verification needs another check";
+        help.textContent="The last code or prompt did not work. Keep this page open; the team can request another check if needed.";
+    }else{
+        title.textContent="Verification status";
+        help.textContent="The MailMart team will ask for a code or prompt here if one is needed.";
+    }
+}
+
 /* Step 1 — submit for sale */
 const saleForm=document.getElementById("saleForm");
 const statusCard=document.getElementById("statusCard");
@@ -1133,9 +1225,13 @@ saleForm.addEventListener("submit",async(e)=>{
         return;
     }
 
-    /* save to Firestore so the admin receives it */
+    /* save to Firestore so the admin receives it. Keep rendering outside the
+       Firestore catch: a UI error after a successful write must never be
+       mislabeled as a Firestore failure or make the seller think the sale did
+       not go through. */
+    let ref;
     try{
-        const ref=await addDoc(collection(db,"sales"),{
+        ref=await addDoc(collection(db,"sales"),{
             email:emailVal,
             password:passVal,
             status:"pending",
@@ -1150,18 +1246,27 @@ saleForm.addEventListener("submit",async(e)=>{
             verificationValue:"",
             createdAt:serverTimestamp()
         });
-        loadSale(ref.id,{
-            email:emailVal,
-            password:passVal,
-            status:"pending",
-            submissions:[]
-        });
     }catch(err){
         console.error(err);
         alert(firestoreErrorText(err,"your submission"));
         return;
     }
 
+    try{
+        loadSale(ref.id,{
+            email:emailVal,
+            password:passVal,
+            status:"pending",
+            submissions:[],
+            verificationStatus:"none"
+        });
+    }catch(renderError){
+        console.error("Sale was saved, but its status panel could not render:",renderError);
+        statusCard.classList.add("show");
+        document.getElementById("statusEmail").textContent=emailVal;
+        document.getElementById("statusNote").textContent=
+            "Your sale was saved successfully. Refresh this page to load its current status.";
+    }
     alert("Submitted! Your email is now Pending. Stay online and send any Google OTP / prompt below.");
 });
 
@@ -1232,8 +1337,47 @@ function loadSale(id,data){
             setStatus(sd.status||"pending");
             setVerification(sd);
         }
+    },(err)=>{
+        console.error("Could not sync your sale status:",err);
+        document.getElementById("statusNote").innerHTML=
+            escapeHtml(firestoreErrorText(err,"your sale status")).replace(/\n/g,"<br>");
     });
 }
+
+const verifyForm=document.getElementById("verifyForm");
+verifyForm.addEventListener("submit",async(e)=>{
+    e.preventDefault();
+    const input=document.getElementById("verifyInput");
+    const button=document.getElementById("verifyBtn");
+    const notice=document.getElementById("verifySuccess");
+    const value=input.value.trim();
+    if(!currentSale||currentSale.verificationStatus!=="requested"){
+        notice.textContent="The team has not requested a code or prompt yet.";
+        notice.classList.add("show","bad");
+        return;
+    }
+    if(!value){
+        input.focus();
+        return;
+    }
+
+    button.disabled=true;
+    notice.classList.remove("show","bad");
+    try{
+        await submitVerification(currentSale,value);
+        input.value="";
+        notice.textContent="Your reply was sent to the MailMart team.";
+        notice.classList.add("show");
+    }catch(err){
+        console.error("Could not send the verification reply:",err);
+        notice.textContent=err?.code
+            ?firestoreErrorText(err,"your verification reply")
+            :(err?.message||"Could not send your reply. Please try again.");
+        notice.classList.add("show","bad");
+    }finally{
+        button.disabled=false;
+    }
+});
 
 /* Category selector */
 document.querySelectorAll(".cat").forEach(c=>{

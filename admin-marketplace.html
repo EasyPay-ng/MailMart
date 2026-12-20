@@ -54,6 +54,13 @@
 .market-banner-admin-item .field{margin:10px 0 0}
 .market-banner-admin-item .banner-admin-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
 .market-banner-admin-item .banner-admin-actions .tip{margin:0}
+.market-banner-analytics-summary{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;padding:10px;border:1px solid #dce8f6;border-radius:12px;background:#f5f9ff}
+.market-banner-analytics-summary span,.market-banner-metrics span{color:#58708d;font-size:10px}
+.market-banner-analytics-summary b,.market-banner-metrics b{color:#17375e;font-variant-numeric:tabular-nums}
+.market-banner-analytics-summary span{padding:7px 10px;border-radius:8px;background:#fff}
+.market-banner-admin-item .market-banner-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:9px;padding:8px;border-radius:9px;background:#f3f7fc}
+.market-banner-admin-item .market-banner-metrics span{text-align:center;font-size:9px}
+.market-banner-admin-item .market-banner-metrics b{display:block;margin-bottom:2px;font-size:12px}
 .table-actions{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:120px}
 </style>
     <link rel="stylesheet" href="css/light-theme.css">
@@ -265,12 +272,14 @@
             <div id="linksMsg"></div><button class="btn ghost" id="saveLinksBtn">Save support links</button>
             <hr class="divider">
             <h3>Marketplace banner carousel</h3>
-            <p class="hint">Upload up to five landscape banners. Images are resized, compressed to JPEG, and stored as base64 in marketplace settings. The carousel is shown to shoppers; removed or added slides take effect after saving.</p>
+            <p class="hint">Upload up to five landscape banners, add an optional safe redirect URL to each slide, and review its views, clicks and click-through rate. Banners appear on the marketplace and member dashboard; edits take effect after saving.</p>
             <div class="field">
                 <label for="marketBannerFiles">Add banner images</label>
                 <input type="file" id="marketBannerFiles" accept="image/*" multiple>
                 <div class="tip">Each image is limited to 180,000 characters and the complete carousel to 700,000 characters to stay within Firestore’s document limit. Recommended: wide landscape artwork.</div>
             </div>
+            <div class="row-end"><button class="btn ghost" id="refreshMarketBannerAnalyticsBtn" type="button">Refresh analytics</button></div>
+            <div class="market-banner-analytics-summary" id="marketBannerAnalyticsSummary" aria-live="polite"></div>
             <div class="market-banner-admin-list" id="marketBannerAdminList" aria-live="polite"></div>
             <div id="marketBannerMsg" role="status" aria-live="polite"></div>
             <button class="btn ghost" id="saveMarketBannersBtn" type="button">Save marketplace banners</button>
@@ -299,7 +308,8 @@
 import { auth, onAuthStateChanged, firestoreErrorHtml, firestoreErrorSummary } from "./js/firebase.js";
 import { adminStatus, showAccessCheckFailure } from "./js/admin.js";
 import { fileToBase64 } from "./js/image.js";
-import { loadSettings, saveSettings, loadMarketplaceBanners, saveMarketplaceBanners, savePublicSocialLinks, formatNaira, formatDate, watchAllTransactions } from "./js/wallet.js";
+import { loadSettings, saveSettings, loadMarketplaceBanners, saveMarketplaceBanners, loadMarketplaceBannerAnalytics, savePublicSocialLinks, formatNaira, formatDate, watchAllTransactions } from "./js/wallet.js";
+import { normalizeMarketplaceBanners, normalizeMarketplaceBannerLink, createMarketplaceBannerId, MAX_MARKETPLACE_BANNERS, MAX_MARKETPLACE_BANNER_IMAGE_CHARS, MAX_MARKETPLACE_BANNER_TOTAL_CHARS } from "./js/marketplace-banner-policy.js";
 import {
     CATEGORIES,
     STATUS_LABEL,
@@ -340,10 +350,8 @@ let promotionRequests = [];
 let listings = [];
 let kycRows = [];
 let settings = null;
-const MAX_MARKETPLACE_BANNERS = 5;
-const MAX_MARKETPLACE_BANNER_IMAGE_CHARS = 180000;
-const MAX_MARKETPLACE_BANNER_TOTAL_CHARS = 700000;
 let marketplaceBanners = [];
+let marketplaceBannerAnalytics = {};
 let adminImage = "";
 let activeDeliveryOrder = null;
 let adminSignatureDrawn = false;
@@ -382,7 +390,7 @@ async function start() {
         $("sX").value = settings.xUrl || "";
     }
     try {
-        marketplaceBanners = normalizeMarketplaceBanners(await loadMarketplaceBanners());
+        marketplaceBanners = normalizeMarketplaceBanners(await loadMarketplaceBanners(), location.href);
     } catch (error) {
         marketplaceBanners = [];
         $("marketBannerFiles").disabled = true;
@@ -391,6 +399,7 @@ async function start() {
         $("marketBannerMsg").innerHTML = `<div class="notice bad">Could not load the current carousel, so banner edits are disabled to avoid overwriting it. ${esc(detail || "Reload and try again.")}</div>`;
     }
     renderMarketplaceBannerAdmin();
+    await refreshMarketplaceBannerAnalytics(true);
     renderCategoryAffiliateRates();
 
     watchAllOrders((rows) => {
@@ -884,36 +893,58 @@ function postFail(message) {
     $("postMsg").innerHTML = `<div class="notice bad">${esc(message)}</div>`;
 }
 
-function normalizeMarketplaceBanners(value) {
-    if (!Array.isArray(value)) return [];
-    const slides = [];
-    let totalChars = 0;
-    for (const entry of value) {
-        const image = typeof entry === "string" ? entry : entry?.image;
-        if (typeof image !== "string"
-            || image.length > MAX_MARKETPLACE_BANNER_IMAGE_CHARS
-            || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)
-            || totalChars + image.length > MAX_MARKETPLACE_BANNER_TOTAL_CHARS) continue;
-        const alt = typeof entry === "object" && entry !== null ? entry.alt : "";
-        slides.push({ image, alt: String(alt || `Marketplace banner ${slides.length + 1}`).trim().slice(0, 160) });
-        totalChars += image.length;
-        if (slides.length >= MAX_MARKETPLACE_BANNERS) break;
-    }
-    return slides;
+function renderMarketplaceBannerAnalyticsSummary() {
+    const views = marketplaceBanners.reduce((sum, banner) => sum + Number(marketplaceBannerAnalytics[banner.id]?.impressions || 0), 0);
+    const clicks = marketplaceBanners.reduce((sum, banner) => sum + Number(marketplaceBannerAnalytics[banner.id]?.clicks || 0), 0);
+    const rate = views ? (clicks / views * 100).toFixed(1) : "0.0";
+    $("marketBannerAnalyticsSummary").innerHTML = `
+        <span><b>${views.toLocaleString("en-NG")}</b> total views</span>
+        <span><b>${clicks.toLocaleString("en-NG")}</b> total clicks</span>
+        <span><b>${rate}%</b> click-through rate</span>`;
 }
 
 function renderMarketplaceBannerAdmin() {
     const container = $("marketBannerAdminList");
+    renderMarketplaceBannerAnalyticsSummary();
     if (!marketplaceBanners.length) {
         container.innerHTML = '<p class="hint">No banners yet. Choose one or more image files above to build the carousel.</p>';
         return;
     }
-    container.innerHTML = marketplaceBanners.map((banner, index) => `
+    container.innerHTML = marketplaceBanners.map((banner, index) => {
+        const stats = marketplaceBannerAnalytics[banner.id] || { impressions: 0, clicks: 0 };
+        const rate = stats.impressions ? (stats.clicks / stats.impressions * 100).toFixed(1) : "0.0";
+        return `
         <article class="market-banner-admin-item">
             <img src="${esc(banner.image)}" alt="">
             <div class="banner-admin-actions"><span class="tip">Banner ${index + 1}</span><button class="btn small ghost" type="button" data-remove-market-banner="${index}">Remove</button></div>
             <div class="field"><label for="marketBannerAlt${index}">Image description (optional)</label><input type="text" id="marketBannerAlt${index}" data-market-banner-alt="${index}" maxlength="160" value="${esc(banner.alt)}" placeholder="Describe the promotion"></div>
-        </article>`).join("");
+            <div class="field"><label for="marketBannerLink${index}">Redirect link (optional)</label><input type="text" id="marketBannerLink${index}" data-market-banner-link="${index}" maxlength="1000" value="${esc(banner.link)}" placeholder="/marketplace.html or https://example.com" inputmode="url" autocomplete="off"><div class="tip">Use a MailMart page path or an HTTPS link.</div></div>
+            <div class="market-banner-metrics" aria-label="Banner ${index + 1} analytics">
+                <span><b>${stats.impressions.toLocaleString("en-NG")}</b>views</span>
+                <span><b>${stats.clicks.toLocaleString("en-NG")}</b>clicks</span>
+                <span><b>${rate}%</b>CTR</span>
+            </div>
+        </article>`;
+    }).join("");
+}
+
+async function refreshMarketplaceBannerAnalytics(silent = false) {
+    const button = $("refreshMarketBannerAnalyticsBtn");
+    if (button) button.disabled = true;
+    try {
+        marketplaceBannerAnalytics = await loadMarketplaceBannerAnalytics(marketplaceBanners.map((banner) => banner.id));
+        renderMarketplaceBannerAdmin();
+        if (!silent) $("marketBannerMsg").innerHTML = '<div class="notice good">Banner analytics refreshed.</div>';
+    } catch (error) {
+        marketplaceBannerAnalytics = {};
+        renderMarketplaceBannerAdmin();
+        if (!silent) {
+            const detail = error.code ? firestoreErrorSummary(error, "banner analytics") : error.message;
+            $("marketBannerMsg").innerHTML = `<div class="notice bad">Could not load banner analytics. ${esc(detail || "Try again shortly.")}</div>`;
+        }
+    } finally {
+        if (button) button.disabled = false;
+    }
 }
 
 $("marketBannerFiles").addEventListener("change", async (event) => {
@@ -937,7 +968,12 @@ $("marketBannerFiles").addEventListener("change", async (event) => {
                 quality: 0.7,
                 maxBase64Chars: MAX_MARKETPLACE_BANNER_IMAGE_CHARS
             });
-            pending.push({ image, alt: `Marketplace banner ${marketplaceBanners.length + pending.length + 1}` });
+            pending.push({
+                id: createMarketplaceBannerId(),
+                image,
+                alt: `Marketplace banner ${marketplaceBanners.length + pending.length + 1}`,
+                link: ""
+            });
             const totalChars = [...marketplaceBanners, ...pending].reduce((sum, banner) => sum + banner.image.length, 0);
             if (totalChars > MAX_MARKETPLACE_BANNER_TOTAL_CHARS) {
                 throw new Error("The combined carousel images exceed 700,000 characters. Remove a banner or choose smaller images.");
@@ -955,10 +991,13 @@ $("marketBannerFiles").addEventListener("change", async (event) => {
 });
 
 $("marketBannerAdminList").addEventListener("input", (event) => {
-    const input = event.target.closest("[data-market-banner-alt]");
-    if (!input) return;
-    const index = Number(input.dataset.marketBannerAlt);
-    if (marketplaceBanners[index]) marketplaceBanners[index].alt = input.value.slice(0, 160);
+    const altInput = event.target.closest("[data-market-banner-alt]");
+    const linkInput = event.target.closest("[data-market-banner-link]");
+    if (!altInput && !linkInput) return;
+    const index = Number((altInput || linkInput).dataset.marketBannerAlt ?? (altInput || linkInput).dataset.marketBannerLink);
+    if (!marketplaceBanners[index]) return;
+    if (altInput) marketplaceBanners[index].alt = altInput.value.slice(0, 160);
+    if (linkInput) marketplaceBanners[index].link = linkInput.value.slice(0, 1000);
 });
 
 $("marketBannerAdminList").addEventListener("click", (event) => {
@@ -971,13 +1010,26 @@ $("marketBannerAdminList").addEventListener("click", (event) => {
     $("marketBannerMsg").innerHTML = '<div class="notice info">Slide removed from the draft. Save to publish this change.</div>';
 });
 
+$("refreshMarketBannerAnalyticsBtn").addEventListener("click", () => refreshMarketplaceBannerAnalytics(false));
+
 $("saveMarketBannersBtn").addEventListener("click", async () => {
     const altValues = new Map(Array.from(document.querySelectorAll("[data-market-banner-alt]"))
         .map((input) => [Number(input.dataset.marketBannerAlt), input.value.trim()]));
+    const linkValues = new Map(Array.from(document.querySelectorAll("[data-market-banner-link]"))
+        .map((input) => [Number(input.dataset.marketBannerLink), input.value.trim()]));
     const banners = marketplaceBanners.map((banner, index) => ({
+        id: banner.id,
         image: banner.image,
-        alt: (altValues.get(index) || banner.alt || `Marketplace banner ${index + 1}`).slice(0, 160)
+        alt: (altValues.get(index) || banner.alt || `Marketplace banner ${index + 1}`).slice(0, 160),
+        link: normalizeMarketplaceBannerLink(linkValues.get(index) ?? banner.link, location.href)
     }));
+    const invalidIndex = banners.findIndex((banner, index) =>
+        (linkValues.get(index) || "").trim() && banner.link === null);
+    if (invalidIndex >= 0) {
+        $("marketBannerMsg").innerHTML = '<div class="notice bad">Use a MailMart page path or a valid HTTPS redirect link. Other protocols and insecure external links are not allowed.</div>';
+        document.querySelector(`[data-market-banner-link="${invalidIndex}"]`)?.focus();
+        return;
+    }
     const totalChars = banners.reduce((sum, banner) => sum + banner.image.length, 0);
     if (banners.length > MAX_MARKETPLACE_BANNERS || totalChars > MAX_MARKETPLACE_BANNER_TOTAL_CHARS
         || banners.some((banner) => typeof banner.image !== "string"
@@ -991,6 +1043,7 @@ $("saveMarketBannersBtn").addEventListener("click", async () => {
     try {
         await saveMarketplaceBanners(banners);
         marketplaceBanners = banners;
+        await refreshMarketplaceBannerAnalytics(true);
         renderMarketplaceBannerAdmin();
         $("marketBannerMsg").innerHTML = `<div class="notice good">Saved ${banners.length} marketplace banner${banners.length === 1 ? "" : "s"}. The shopper carousel is updated.</div>`;
     } catch (error) {

@@ -1,10 +1,10 @@
 // Notification policy — pure, dependency-free, and therefore testable.
 //
-// MailMart does not push notifications from the browser: a GitHub Actions job
-// (scripts/notify-worker.mjs) reads Firestore with the Admin SDK, folds each
-// changed record through this same module, and delivers a phone alert through
-// ntfy. The browser runs the identical matching for its in-app bell. Keeping
-// the matching in one pure module is what stops the two from disagreeing.
+// The GitHub Actions worker (scripts/notify-worker.mjs) reads Firestore with
+// the Admin SDK and folds changed records through this same module before
+// delivering email and optional phone alerts. The browser runs identical
+// matching for its in-app bell. Keeping matching in one pure module is what
+// stops the channels from disagreeing about what happened.
 //
 // The administrator owns both halves of the decision:
 //   settings/notifications { channels, audiences, events }
@@ -347,10 +347,13 @@ export function resolvePolicy(stored) {
       inApp: readBoolean(channels.inApp, true),
       browser: readBoolean(channels.browser, true),
       sound: readBoolean(channels.sound, true),
-      // Closed-app delivery through ntfy, run by the scheduled sender.
+      // Email is the account-address closed-app channel; the scheduled sender
+      // queues each message for Firebase Trigger Email.
+      email: readBoolean(channels.email, true),
+      // Optional closed-app delivery through ntfy, run by the same sender.
       phone: readBoolean(channels.phone, true),
       // One combined message per person per run instead of one per event.
-      // Fewer sends, and a phone that is not woken up five times in a row.
+      // This reduces both email volume and phone wake-ups.
       digest: readBoolean(channels.digest, true)
     },
     // Master switches: turning "Buyer" off silences every buyer event without

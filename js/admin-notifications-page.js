@@ -63,6 +63,7 @@ function render(policy) {
   $("channelInApp").checked = policy.channels.inApp;
   $("channelBrowser").checked = policy.channels.browser;
   $("channelSound").checked = policy.channels.sound;
+  $("channelEmail").checked = policy.channels.email;
   $("audienceBuyer").checked = policy.audiences.buyer;
   $("audienceSeller").checked = policy.audiences.seller;
   $("audienceAccount").checked = policy.audiences.account;
@@ -102,6 +103,7 @@ function readForm() {
       inApp: $("channelInApp").checked,
       browser: $("channelBrowser").checked,
       sound: $("channelSound").checked,
+      email: $("channelEmail").checked,
       phone: $("channelPhone").checked,
       digest: $("channelDigest").checked
     },
@@ -124,6 +126,7 @@ document.addEventListener("input", (event) => {
   if (!event.target.closest("#broadcastForm")) markDirty();
 });
 document.addEventListener("change", (event) => {
+  if (!event.target.closest("#broadcastForm")) markDirty();
   const card = event.target.closest(".event-card");
   if (card && event.target.matches("[data-enabled]")) {
     card.classList.toggle("off", !event.target.checked);
@@ -184,7 +187,7 @@ $("broadcastForm").addEventListener("submit", async (event) => {
   try {
     await sendAdminBroadcast({ title, body }, adminUser);
     $("broadcastForm").reset();
-    message("Announcement published. Open in-app feeds update live; if phone alerts are enabled and configured, opted-in phones receive it on the next scheduled run.", "good");
+    message("Announcement published. Open in-app feeds update live; enabled email is queued for registered members, and opted-in phones can receive it on the next scheduled run.", "good");
   } catch (error) {
     console.error(error);
     message("Could not publish announcement: " + error.message, "bad");

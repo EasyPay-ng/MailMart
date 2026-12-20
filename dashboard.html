@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
 <title>Dashboard | MailMart</title>
 
@@ -1386,6 +1386,11 @@ body::before{
         <nav class="nav">
             <span class="nav-label">Menu</span>
 
+            <button class="nav-item back-nav-item" id="dashboardBackBtn" type="button" aria-label="Go back to the previous page">
+                <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/><path d="M9 12h12"/></svg>
+                Back
+            </button>
+
             <a class="nav-item active" data-page="Dashboard">
                 <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
                 Dashboard
@@ -1456,156 +1461,132 @@ body::before{
     <!-- Main -->
     <main class="main">
 
-        <div class="topbar">
-
-            <div style="display:flex;align-items:center;gap:12px">
-
+        <div class="topbar" id="dashboardTop">
+            <div class="dashboard-header-brand">
                 <button type="button" class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="sideMenu" aria-label="Open navigation menu">☰</button>
-
-                <div class="greeting">
-                    <div class="greeting-kicker"><span class="signal" aria-hidden="true"></span>Your account, at a glance</div>
-                    <h1 id="greeting">Welcome back</h1>
-                    <div class="sub" id="greetSub">Here's what's happening with your MailMart account.</div>
-                </div>
-
+                <a class="dashboard-brand" href="dashboard.html" aria-label="MailMart dashboard home">
+                    <img src="https://res.cloudinary.com/wfcrf1ps/image/upload/f_auto,q_auto,w_128/v1786979320/WhatsApp_Image_2026-08-16_at_11.41.57_PM.jpg" alt="" aria-hidden="true">
+                    <span><strong>MailMart</strong><small>Buy · Sell · Rent Emails</small></span>
+                </a>
+                <span class="dashboard-greeting sr-only" id="greeting">Welcome back</span>
+                <span class="sr-only" id="greetSub">Your MailMart account overview</span>
             </div>
-
             <div class="top-actions">
-
                 <button class="icon-btn" id="activityBtn" title="Notifications" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>
                 </button>
-
-                <button class="deposit-btn" id="depositBtn">+ Add Funds</button>
-
-                <div class="profile-chip" id="profileChip">
-                    <img id="profileImg"
-                         src="https://res.cloudinary.com/wfcrf1ps/image/upload/f_auto,q_auto,w_120/v1786979320/WhatsApp_Image_2026-08-16_at_11.41.57_PM.jpg"
-                         alt="Profile">
-                    <div class="who">
-                        <div class="n" id="profileName">Member</div>
-                        <div class="e" id="profileEmail">—</div>
-                    </div>
+                <button class="deposit-btn" id="depositBtn" type="button">+ Fund wallet</button>
+                <div class="profile-chip" id="profileChip" role="button" tabindex="0" aria-label="Open your profile">
+                    <img id="profileImg" src="https://res.cloudinary.com/wfcrf1ps/image/upload/f_auto,q_auto,w_120/v1786979320/WhatsApp_Image_2026-08-16_at_11.41.57_PM.jpg" alt="Profile">
+                    <div class="who"><div class="n" id="profileName">Member</div><div class="e" id="profileEmail">—</div></div>
+                    <span class="profile-chevron" aria-hidden="true">⌄</span>
                 </div>
-
             </div>
-
         </div>
 
-        <!-- Primary tasks: wallet first, then the actions people use most -->
-        <section class="dashboard-grid">
-            <div class="panel wallet-hub">
-                <div class="panel-head">
-                    <h2>Wallet</h2>
-                    <a class="link" href="wallet.html#history">Full history</a>
+        <!-- Admin-managed campaign carousel; each slide can redirect to its saved URL. -->
+        <section class="dashboard-banner-carousel" id="dashboardBannerCarousel" aria-label="MailMart promotions" aria-roledescription="carousel">
+            <div class="dashboard-banner-empty" id="dashboardBannerEmpty">
+                <div class="dashboard-banner-empty-copy">
+                    <span class="dashboard-banner-eyebrow">MAILMART MARKETPLACE</span>
+                    <h1>Buy, sell or rent emails easily.</h1>
+                    <p>Grow your business with fast, secure and reliable MailMart services.</p>
+                    <a class="dashboard-banner-cta" href="services.html">Explore MailMart <span aria-hidden="true">→</span></a>
                 </div>
-
-                <div class="wallet-total">
-                    <div class="label">Ready to spend or withdraw</div>
-                    <div class="amount" id="walletAv">₦0.00</div>
-                    <div class="helper">Wallet updates appear here as soon as they are approved.</div>
-                </div>
-
-                <div class="wallet-actions-wide">
-                    <a class="wallet-action primary" href="wallet.html#deposit">＋ Add money</a>
-                    <a class="wallet-action" href="wallet.html#withdraw">↗ Withdraw</a>
-                    <a class="wallet-action" href="wallet.html#history">≡ Transactions</a>
-                </div>
-
-                <div class="wallet-metrics">
-                    <div class="wallet-metric">
-                        <span>Money received</span>
-                        <strong id="walletReceived">₦0.00</strong>
-                    </div>
-                    <div class="wallet-metric">
-                        <span>Money spent</span>
-                        <strong id="walletSpent">₦0.00</strong>
-                    </div>
-                    <div class="wallet-metric">
-                        <span>Last activity</span>
-                        <strong id="walletLast">No activity yet</strong>
-                    </div>
+                <div class="dashboard-banner-art" aria-hidden="true"><span class="envelope">✉</span><span class="shield">✓</span><i></i></div>
+            </div>
+            <div class="dashboard-banner-stage" id="dashboardBannerStage" hidden role="group" aria-roledescription="slide">
+                <a class="dashboard-banner-link" id="dashboardBannerLink"><img id="dashboardBannerImage" alt="" loading="eager"></a>
+                <button class="dashboard-banner-arrow previous" id="dashboardBannerPrevious" type="button" aria-label="Previous promotion">‹</button>
+                <button class="dashboard-banner-arrow next" id="dashboardBannerNext" type="button" aria-label="Next promotion">›</button>
+                <div class="dashboard-banner-controls">
+                    <div class="dashboard-banner-dots" id="dashboardBannerDots" role="group" aria-label="Choose a promotion"></div>
+                    <span class="dashboard-banner-position" id="dashboardBannerPosition" aria-live="polite"></span>
+                    <button class="dashboard-banner-pause" id="dashboardBannerPause" type="button" aria-label="Pause promotion rotation">Ⅱ</button>
                 </div>
             </div>
+        </section>
 
-            <div class="panel" id="services">
+        <!-- Live wallet hero -->
+        <section class="panel wallet-hub dashboard-wallet-card" aria-label="Wallet balance">
+            <div class="wallet-card-art" aria-hidden="true"><span>₦</span><i></i></div>
+            <div class="wallet-card-content">
                 <div class="panel-head">
-                    <h2>Quick actions</h2>
-                    <a class="link" href="marketplace.html">Marketplace</a>
+                    <h2>Wallet Balance</h2>
+                    <a class="link" href="wallet.html#history">View wallet <span aria-hidden="true">→</span></a>
                 </div>
-
-                <div class="quick-grid">
-                    <a class="quick-action" href="marketplace.html">
-                        <span class="qicon">⌕</span>
-                        <span><strong>Browse</strong><small>Shop listings</small></span>
-                    </a>
-                    <a class="quick-action" href="orders.html">
-                        <span class="qicon">✓</span>
-                        <span><strong>Track orders</strong><small>Purchases &amp; sales</small></span>
-                    </a>
-                    <a class="quick-action" href="sell.html">
-                        <span class="qicon">＋</span>
-                        <span><strong>Sell an item</strong><small>Create a listing</small></span>
-                    </a>
-                    <a class="quick-action" href="email-sale.html">
-                        <span class="qicon">@</span>
-                        <span><strong>Sell email</strong><small>Submit an account</small></span>
-                    </a>
+                <div class="wallet-total">
+                    <div class="label">Available to spend</div>
+                    <div class="amount" id="walletAv">₦0.00</div>
+                    <div class="helper">Your balance updates live with every approved transaction.</div>
+                </div>
+                <div class="wallet-card-bottom">
+                    <div class="wallet-metrics">
+                        <div class="wallet-metric"><span>Received</span><strong id="walletReceived">₦0.00</strong></div>
+                        <div class="wallet-metric"><span>Spent</span><strong id="walletSpent">₦0.00</strong></div>
+                        <div class="wallet-metric"><span>Last activity</span><strong id="walletLast">No activity yet</strong></div>
+                    </div>
+                    <a class="wallet-fund-link" href="wallet.html#deposit"><span aria-hidden="true">＋</span> Fund wallet</a>
                 </div>
             </div>
         </section>
 
         <!-- Live account summary -->
-        <section class="stats" aria-label="Account overview">
-
+        <section class="stats dashboard-stats" aria-label="Account overview">
             <div class="stat">
-                <div class="top">
-                    <span class="lbl">Available Balance</span>
-                    <span class="badge">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M16 12h.01"/><path d="M3 9h18"/></svg>
-                    </span>
-                </div>
-                <div class="val" id="statBalance">₦0.00</div>
-                <div class="trend up"><span id="balanceNote">Live wallet balance</span></div>
+                <div class="top"><span class="lbl">Wallet Requests</span><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2v20M17 7l-5-5-5 5M7 17l5 5 5-5"/></svg></span></div>
+                <div class="val" id="statRequests">0</div><div class="trend"><span class="muted" id="requestNote">No request waiting</span></div>
             </div>
-
             <div class="stat">
-                <div class="top">
-                    <span class="lbl">Wallet Requests</span>
-                    <span class="badge">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="m17 7-5-5-5 5"/><path d="m17 17-5 5-5-5"/></svg>
-                    </span>
-                </div>
-                <div class="val" id="statRequests">0</div>
-                <div class="trend"><span class="muted" id="requestNote">No request waiting</span></div>
+                <div class="top"><span class="lbl">Active Purchases</span><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4ZM3 6h18M16 10a4 4 0 0 1-8 0"/></svg></span></div>
+                <div class="val" id="statOrders">0</div><div class="trend"><span class="muted" id="orderNote">No purchase in progress</span></div>
             </div>
-
             <div class="stat">
-                <div class="top">
-                    <span class="lbl">Active Purchases</span>
-                    <span class="badge">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-                    </span>
-                </div>
-                <div class="val" id="statOrders">0</div>
-                <div class="trend"><span class="muted" id="orderNote">No purchase in progress</span></div>
+                <div class="top"><span class="lbl">Active Sales</span><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></div>
+                <div class="val" id="statSales">0</div><div class="trend"><span class="muted" id="salesNote">No sale in progress</span></div>
             </div>
-
             <div class="stat">
-                <div class="top">
-                    <span class="lbl">Active Sales</span>
-                    <span class="badge">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-                    </span>
-                </div>
-                <div class="val" id="statSales">0</div>
-                <div class="trend"><span class="muted" id="salesNote">No sale in progress</span></div>
+                <div class="top"><span class="lbl">Your Balance</span><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M16 13h.01"/></svg></span></div>
+                <div class="val" id="statBalance">₦0.00</div><div class="trend up"><span id="balanceNote">Live wallet balance</span></div>
             </div>
-
         </section>
 
+        <section class="dashboard-quick-section" id="services" aria-labelledby="dashboardQuickActionsTitle">
+            <div class="dashboard-section-head"><h2 id="dashboardQuickActionsTitle"><span aria-hidden="true">⚡</span> Quick Actions</h2><a href="marketplace.html">See all <span aria-hidden="true">→</span></a></div>
+            <div class="dashboard-quick-grid">
+                <a class="dashboard-quick-action buy" href="marketplace.html"><span class="dashboard-quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.2 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/></svg></span><strong>Buy Emails</strong></a>
+                <a class="dashboard-quick-action sell" href="email-sale.html"><span class="dashboard-quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6M12 3v5m-3-3 3-3 3 3"/></svg></span><strong>Sell Emails</strong></a>
+                <a class="dashboard-quick-action rent" href="services.html#panel-rental"><span class="dashboard-quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h15l-3-3M20 17H5l3 3M19 7l-3 3m-11 7 3-3"/></svg></span><strong>Rent Emails</strong></a>
+                <a class="dashboard-quick-action rewards" href="referrals.html"><span class="dashboard-quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12v9H4v-9m-2-5h20v5H2zM12 7v14m0-14H7.5a2.5 2.5 0 1 1 2.1-3.9L12 7Zm0 0h4.5a2.5 2.5 0 1 0-2.1-3.9L12 7Z"/></svg></span><strong>Rewards</strong></a>
+            </div>
+        </section>
+
+        <!-- Curated internal promotions always resolve to MailMart pages. -->
+        <section class="dashboard-promo-carousel" id="dashboardPromoCarousel" aria-label="Explore MailMart" aria-roledescription="carousel">
+            <div class="dashboard-promo-track" id="dashboardPromoTrack">
+                <a class="dashboard-promo-slide promo-market" href="marketplace.html" data-promo-slide>
+                    <span class="promo-kicker">MAILMART MARKETPLACE</span><strong>Find your next great deal.</strong><small>Shop trusted listings from MailMart sellers.</small><span class="promo-cta">Explore marketplace <b aria-hidden="true">→</b></span><span class="promo-art" aria-hidden="true">🛍️</span>
+                </a>
+                <a class="dashboard-promo-slide promo-sell" href="email-sale.html" data-promo-slide>
+                    <span class="promo-kicker">SELL WITH MAILMART</span><strong>Have an email to sell?</strong><small>Submit it for a secure review by our team.</small><span class="promo-cta">Sell an email <b aria-hidden="true">→</b></span><span class="promo-art" aria-hidden="true">✉️</span>
+                </a>
+                <a class="dashboard-promo-slide promo-rent" href="services.html#panel-rental" data-promo-slide>
+                    <span class="promo-kicker">EMAIL CODE SERVICE</span><strong>Request an email verification code.</strong><small>Choose an authorized purpose and see the price first.</small><span class="promo-cta">Explore services <b aria-hidden="true">→</b></span><span class="promo-art" aria-hidden="true">🔐</span>
+                </a>
+                <a class="dashboard-promo-slide promo-rewards" href="referrals.html" data-promo-slide>
+                    <span class="promo-kicker">MAILMART REWARDS</span><strong>Grow together. Earn rewards.</strong><small>Invite friends and earn from eligible activity.</small><span class="promo-cta">Explore rewards <b aria-hidden="true">→</b></span><span class="promo-art" aria-hidden="true">🎁</span>
+                </a>
+            </div>
+            <button class="dashboard-promo-arrow previous" id="dashboardPromoPrevious" type="button" aria-label="Previous promotion">‹</button>
+            <button class="dashboard-promo-arrow next" id="dashboardPromoNext" type="button" aria-label="Next promotion">›</button>
+            <div class="dashboard-promo-controls">
+                <button class="dashboard-promo-pause" id="dashboardPromoPause" type="button" aria-label="Pause promotion rotation">Ⅱ</button>
+                <div id="dashboardPromoDots" class="dashboard-promo-dots" role="group" aria-label="Choose a promotion"></div>
+                <span id="dashboardPromoPosition" class="dashboard-promo-position" aria-live="polite"></span>
+            </div>
+        </section>
         <div class="section-title">
-            <h2>What needs your attention</h2>
+            <h2>Recent Activity</h2>
             <a class="link" href="orders.html">Open all orders</a>
         </div>
 
@@ -1691,6 +1672,14 @@ body::before{
 
     </main>
 
+    <nav class="dashboard-bottom-nav" aria-label="Dashboard navigation">
+        <a class="bottom-link active" href="#dashboardTop" aria-current="page"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1V10Z"/></svg></span>Home</a>
+        <a class="bottom-link" href="marketplace.html"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg></span>Market</a>
+        <a class="bottom-link" href="wallet.html"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M16 13h.01"/></svg></span>Wallet</a>
+        <button class="bottom-link" id="dashboardBottomNotifications" type="button"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></span>Notifications</button>
+        <a class="bottom-link" href="#settings"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 7 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3 14.1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 7a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 10 3.6V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a2 2 0 1 1 0 4Z"/></svg></span>Settings</a>
+    </nav>
+
 </div>
 
 <script type="module">
@@ -1711,16 +1700,157 @@ import {
 import { mountNotificationBell } from "./js/notifications.js";
 import { mountPhoneAlerts } from "./js/phone-alerts.js";
 import { mountMobileSidebar } from "./js/mobile-sidebar.js";
+import { mountMarketplaceBannerCarousel } from "./js/marketplace-banners.js";
 
 mountMobileSidebar();
 
 const $ = (id) => document.getElementById(id);
+
+function mountDashboardPromoCarousel() {
+    const carousel = $("dashboardPromoCarousel");
+    const track = $("dashboardPromoTrack");
+    const slides = Array.from(track?.querySelectorAll("[data-promo-slide]") || []);
+    const previous = $("dashboardPromoPrevious");
+    const next = $("dashboardPromoNext");
+    const pause = $("dashboardPromoPause");
+    const dots = $("dashboardPromoDots");
+    const position = $("dashboardPromoPosition");
+    if (![carousel, track, previous, next, pause, dots, position].every(Boolean) || !slides.length) return;
+
+    let activeIndex = 0;
+    let timer = null;
+    let rotationPaused = false;
+    let pointerInside = false;
+    let focusInside = false;
+    let touchStartX = null;
+    let suppressClick = false;
+
+    dots.replaceChildren(...slides.map((slide, index) => {
+        const dot = document.createElement("button");
+        dot.className = `dashboard-promo-dot${index === 0 ? " active" : ""}`;
+        dot.type = "button";
+        dot.dataset.promoIndex = String(index);
+        dot.setAttribute("aria-label", `Show promotion ${index + 1}`);
+        dot.setAttribute("aria-current", String(index === 0));
+        return dot;
+    }));
+
+    const update = () => {
+        const total = slides.length;
+        track.style.transform = `translateX(-${activeIndex * 100}%)`;
+        position.textContent = `${activeIndex + 1} / ${total}`;
+        slides.forEach((slide, index) => {
+            const active = index === activeIndex;
+            const heading = slide.querySelector("strong")?.textContent?.trim() || "MailMart promotion";
+            slide.setAttribute("aria-label", `Promotion ${index + 1} of ${total}: ${heading}`);
+            slide.setAttribute("aria-hidden", String(!active));
+            slide.tabIndex = active ? 0 : -1;
+            slide.inert = !active;
+        });
+        dots.querySelectorAll("[data-promo-index]").forEach((dot, index) => {
+            const active = index === activeIndex;
+            dot.classList.toggle("active", active);
+            dot.setAttribute("aria-current", String(active));
+        });
+        const hasMultiple = total > 1;
+        previous.hidden = !hasMultiple;
+        next.hidden = !hasMultiple;
+        pause.hidden = !hasMultiple;
+        dots.hidden = !hasMultiple;
+        pause.textContent = rotationPaused ? "▶" : "Ⅱ";
+        pause.setAttribute("aria-label", rotationPaused ? "Resume promotion rotation" : "Pause promotion rotation");
+    };
+
+    const stopRotation = () => {
+        if (timer !== null) window.clearInterval(timer);
+        timer = null;
+    };
+    const updateRotation = () => {
+        stopRotation();
+        const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        if (slides.length < 2 || rotationPaused || pointerInside || focusInside
+            || document.visibilityState === "hidden" || reducedMotion) return;
+        timer = window.setInterval(() => show(activeIndex + 1), 6500);
+    };
+    const show = (index) => {
+        activeIndex = (index + slides.length) % slides.length;
+        update();
+        updateRotation();
+    };
+
+    previous.addEventListener("click", () => show(activeIndex - 1));
+    next.addEventListener("click", () => show(activeIndex + 1));
+    pause.addEventListener("click", () => {
+        rotationPaused = !rotationPaused;
+        update();
+        updateRotation();
+    });
+    dots.addEventListener("click", (event) => {
+        const dot = event.target.closest("[data-promo-index]");
+        if (dot) show(Number(dot.dataset.promoIndex));
+    });
+    carousel.addEventListener("pointerenter", () => { pointerInside = true; updateRotation(); });
+    carousel.addEventListener("pointerleave", () => { pointerInside = false; updateRotation(); });
+    carousel.addEventListener("focusin", () => { focusInside = true; updateRotation(); });
+    carousel.addEventListener("focusout", (event) => {
+        if (carousel.contains(event.relatedTarget)) return;
+        focusInside = false;
+        updateRotation();
+    });
+    carousel.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowLeft") { event.preventDefault(); show(activeIndex - 1); }
+        else if (event.key === "ArrowRight") { event.preventDefault(); show(activeIndex + 1); }
+    });
+    carousel.addEventListener("touchstart", (event) => {
+        touchStartX = event.changedTouches[0]?.clientX ?? null;
+    }, { passive: true });
+    carousel.addEventListener("touchend", (event) => {
+        const startX = touchStartX;
+        touchStartX = null;
+        const endX = event.changedTouches[0]?.clientX;
+        if (startX === null || !Number.isFinite(endX)) return;
+        const distance = endX - startX;
+        if (Math.abs(distance) < 48) return;
+        suppressClick = true;
+        window.setTimeout(() => { suppressClick = false; }, 350);
+        show(activeIndex + (distance < 0 ? 1 : -1));
+    }, { passive: true });
+    carousel.addEventListener("touchcancel", () => { touchStartX = null; }, { passive: true });
+    carousel.addEventListener("click", (event) => {
+        if (!suppressClick || !event.target.closest("[data-promo-slide]")) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }, true);
+    document.addEventListener("visibilitychange", updateRotation);
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener?.("change", updateRotation);
+
+    update();
+    updateRotation();
+}
+
+mountDashboardPromoCarousel();
 const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) =>
         ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const loadingScreen=document.getElementById("loadingScreen");
 const shell=document.getElementById("shell");
+let dashboardBannerMounted=false;
+
+const topNotifications=$("activityBtn");
+const bottomNotifications=$("dashboardBottomNotifications");
+bottomNotifications.setAttribute("aria-haspopup","dialog");
+bottomNotifications.setAttribute("aria-controls","mmNotifPanel");
+bottomNotifications.setAttribute("aria-expanded","false");
+bottomNotifications.addEventListener("click",()=>topNotifications.click());
+const syncNotificationNavigation=()=>{
+    bottomNotifications.hidden=topNotifications.hidden;
+    bottomNotifications.setAttribute("aria-expanded",topNotifications.getAttribute("aria-expanded")||"false");
+};
+topNotifications.addEventListener("click",()=>requestAnimationFrame(syncNotificationNavigation));
+if(typeof MutationObserver!=="undefined"){
+    new MutationObserver(syncNotificationNavigation).observe(topNotifications,{attributes:true,attributeFilter:["hidden","aria-expanded"]});
+}
 
 /* Guard: only show dashboard to signed-in users */
 onAuthStateChanged(auth,(user)=>{
@@ -1751,6 +1881,13 @@ onAuthStateChanged(auth,(user)=>{
 
     loadingScreen.style.display="none";
     shell.style.display="grid";
+
+    if(!dashboardBannerMounted){
+        dashboardBannerMounted=true;
+        void mountMarketplaceBannerCarousel("dashboard").catch((error)=>{
+            console.warn("Dashboard promotion banners could not be loaded:",error);
+        });
+    }
 
     startAccount(user);
     startDashboardFeeds();
@@ -2046,8 +2183,22 @@ document.getElementById("logoutBtn").addEventListener("click",async()=>{
    hrefs on Orders, Marketplace, Sell, Wallet and Buy Emails: the highlight
    moved and the page never did. Only items without a destination (the page you
    are already on) are inert now. */
+const dashboardBackBtn=document.getElementById("dashboardBackBtn");
+dashboardBackBtn.addEventListener("click",()=>{
+    let previous=null;
+    try{ previous=document.referrer?new URL(document.referrer):null; }catch{}
+    const safePrevious=previous&&previous.origin===window.location.origin&&
+        !/\/(?:login|register|index)\.html$/.test(previous.pathname);
+    if(safePrevious&&window.history.length>1){
+        window.history.back();
+        return;
+    }
+    window.location.href="marketplace.html";
+});
+
 document.querySelectorAll(".nav-item").forEach(item=>{
     item.addEventListener("click",(e)=>{
+        if(item.id==="dashboardBackBtn") return;
         const href=item.getAttribute("href");
         if(!href) e.preventDefault();
 

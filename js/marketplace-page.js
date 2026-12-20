@@ -4,7 +4,8 @@ import {
 } from "./firebase.js";
 import { installmentQuote } from "./installments.js";
 import { STATES, lgasFor } from "./data/nigeria.js";
-import { loadSettings, loadMarketplaceBanners, formatNaira } from "./wallet.js";
+import { loadSettings, formatNaira } from "./wallet.js";
+import { mountMarketplaceBannerCarousel } from "./marketplace-banners.js";
 import { captureAffiliateVisit, rememberAffiliateCode, rememberMarketplaceReturn } from "./referrals.js";
 import {
   CATEGORIES, watchActiveListings, placeOrder, quoteFor, hasDiscount,
@@ -24,21 +25,10 @@ const ICONS = {
 const FAVORITES_KEY = "mailmart:favorites:v1";
 const CART_KEY = "mailmart:cart:v1";
 const HISTORY_KEY = "mailmart:recent:v1";
-const MAX_MARKETPLACE_BANNERS = 5;
-const MAX_MARKETPLACE_BANNER_IMAGE_CHARS = 180000;
-const MAX_MARKETPLACE_BANNER_TOTAL_CHARS = 700000;
-const BANNER_ROTATION_MS = 6000;
 
 let currentUser = null;
 let balance = 0;
 let settings = null;
-let marketplaceBanners = [];
-let activeBannerIndex = 0;
-let bannerRotationTimer = null;
-let bannerRotationPaused = false;
-let bannerTouchStartX = null;
-let bannerPointerInside = false;
-let bannerFocusInside = false;
 let listings = [];
 let activeListing = null;
 let activeGallery = [];
@@ -58,91 +48,6 @@ function loadArray(key) {
 }
 function storeArray(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing */ }
-}
-function isMarketplaceBannerDataUrl(value) {
-  return typeof value === "string"
-    && value.length <= MAX_MARKETPLACE_BANNER_IMAGE_CHARS
-    && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
-}
-function normalizeMarketplaceBanners(value) {
-  if (!Array.isArray(value)) return [];
-  const slides = [];
-  let totalChars = 0;
-  for (const entry of value) {
-    const image = typeof entry === "string" ? entry : entry?.image;
-    if (!isMarketplaceBannerDataUrl(image) || totalChars + image.length > MAX_MARKETPLACE_BANNER_TOTAL_CHARS) continue;
-    const alt = typeof entry === "object" && entry !== null ? entry.alt : "";
-    slides.push({ image, alt: String(alt || "").trim().slice(0, 160) });
-    totalChars += image.length;
-    if (slides.length >= MAX_MARKETPLACE_BANNERS) break;
-  }
-  return slides;
-}
-function renderMarketplaceBanners(value) {
-  marketplaceBanners = normalizeMarketplaceBanners(value);
-  activeBannerIndex = 0;
-  const emptyState = $("marketBannerEmpty");
-  const stage = $("marketBannerStage");
-  const image = $("marketBannerImage");
-  if (!marketplaceBanners.length) {
-    emptyState.hidden = false;
-    stage.hidden = true;
-    image.removeAttribute("src");
-    $("marketBannerDots").innerHTML = "";
-    if (bannerRotationTimer !== null) window.clearInterval(bannerRotationTimer);
-    bannerRotationTimer = null;
-    return;
-  }
-
-  emptyState.hidden = true;
-  stage.hidden = false;
-  const hasMultiple = marketplaceBanners.length > 1;
-  $("marketBannerPrevious").hidden = !hasMultiple;
-  $("marketBannerNext").hidden = !hasMultiple;
-  $("marketBannerPause").hidden = !hasMultiple;
-  $("marketBannerDots").innerHTML = marketplaceBanners.map((_, index) =>
-    `<button class="market-banner-dot${index === 0 ? " active" : ""}" type="button" data-banner-index="${index}" aria-label="Show banner ${index + 1}" aria-current="${index === 0 ? "true" : "false"}"></button>`
-  ).join("");
-  updateActiveMarketplaceBanner();
-  updateBannerRotation();
-}
-function updateActiveMarketplaceBanner() {
-  if (!marketplaceBanners.length) return;
-  const slide = marketplaceBanners[activeBannerIndex];
-  const total = marketplaceBanners.length;
-  const stage = $("marketBannerStage");
-  const image = $("marketBannerImage");
-  image.src = slide.image;
-  image.alt = slide.alt || `Marketplace promotion banner ${activeBannerIndex + 1} of ${total}`;
-  stage.setAttribute("aria-label", `Banner ${activeBannerIndex + 1} of ${total}`);
-  $("marketBannerPosition").textContent = `${activeBannerIndex + 1} / ${total}`;
-  $("marketBannerDots").querySelectorAll("[data-banner-index]").forEach((dot, index) => {
-    const active = index === activeBannerIndex;
-    dot.classList.toggle("active", active);
-    dot.setAttribute("aria-current", String(active));
-  });
-  const pauseButton = $("marketBannerPause");
-  pauseButton.textContent = bannerRotationPaused ? "▶" : "Ⅱ";
-  pauseButton.setAttribute("aria-label", bannerRotationPaused ? "Resume banner rotation" : "Pause banner rotation");
-}
-function showMarketplaceBanner(index) {
-  if (marketplaceBanners.length < 2) return;
-  activeBannerIndex = (index + marketplaceBanners.length) % marketplaceBanners.length;
-  updateActiveMarketplaceBanner();
-  updateBannerRotation();
-}
-function updateBannerRotation() {
-  if (bannerRotationTimer !== null) window.clearInterval(bannerRotationTimer);
-  bannerRotationTimer = null;
-  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if (marketplaceBanners.length < 2 || bannerRotationPaused || bannerPointerInside || bannerFocusInside
-    || document.visibilityState === "hidden" || reducedMotion) return;
-  bannerRotationTimer = window.setInterval(() => showMarketplaceBanner(activeBannerIndex + 1), BANNER_ROTATION_MS);
-}
-function toggleBannerRotation() {
-  bannerRotationPaused = !bannerRotationPaused;
-  updateActiveMarketplaceBanner();
-  updateBannerRotation();
 }
 function dateMillis(value) {
   if (!value) return 0;
@@ -208,12 +113,11 @@ async function boot() {
     }
   });
 
-  const [platformSettings, bannerSettings] = await Promise.all([
-    loadSettings().catch(() => null),
-    loadMarketplaceBanners().catch(() => [])
-  ]);
+  const platformSettings = await loadSettings().catch(() => null);
   settings = platformSettings;
-  renderMarketplaceBanners(bannerSettings);
+  await mountMarketplaceBannerCarousel("market").catch((error) => {
+    console.warn("Marketplace banners could not be loaded:", error);
+  });
   renderSocialLinks(settings || {});
   if (!settings) {
     $("setupNotice").innerHTML = '<div class="market-notice info">Marketplace fees are being configured. The checkout will show your exact total before you place an order.</div>';
@@ -265,39 +169,6 @@ function buildCategories() {
 }
 
 function bindPage() {
-  $("marketBannerPrevious").addEventListener("click", () => showMarketplaceBanner(activeBannerIndex - 1));
-  $("marketBannerNext").addEventListener("click", () => showMarketplaceBanner(activeBannerIndex + 1));
-  $("marketBannerPause").addEventListener("click", toggleBannerRotation);
-  $("marketBannerDots").addEventListener("click", (event) => {
-    const dot = event.target.closest("[data-banner-index]");
-    if (dot) showMarketplaceBanner(Number(dot.dataset.bannerIndex));
-  });
-  const bannerCarousel = $("marketBannerCarousel");
-  bannerCarousel.addEventListener("pointerenter", () => { bannerPointerInside = true; updateBannerRotation(); });
-  bannerCarousel.addEventListener("pointerleave", () => { bannerPointerInside = false; updateBannerRotation(); });
-  bannerCarousel.addEventListener("focusin", () => { bannerFocusInside = true; updateBannerRotation(); });
-  bannerCarousel.addEventListener("focusout", (event) => {
-    if (bannerCarousel.contains(event.relatedTarget)) return;
-    bannerFocusInside = false;
-    updateBannerRotation();
-  });
-  bannerCarousel.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowLeft") { event.preventDefault(); showMarketplaceBanner(activeBannerIndex - 1); }
-    else if (event.key === "ArrowRight") { event.preventDefault(); showMarketplaceBanner(activeBannerIndex + 1); }
-  });
-  bannerCarousel.addEventListener("touchstart", (event) => {
-    bannerTouchStartX = event.changedTouches[0]?.clientX ?? null;
-  }, { passive: true });
-  bannerCarousel.addEventListener("touchend", (event) => {
-    const startX = bannerTouchStartX;
-    bannerTouchStartX = null;
-    const endX = event.changedTouches[0]?.clientX;
-    if (startX === null || !Number.isFinite(endX)) return;
-    const distance = endX - startX;
-    if (Math.abs(distance) >= 48) showMarketplaceBanner(activeBannerIndex + (distance < 0 ? 1 : -1));
-  }, { passive: true });
-  bannerCarousel.addEventListener("touchcancel", () => { bannerTouchStartX = null; }, { passive: true });
-  document.addEventListener("visibilitychange", updateBannerRotation);
   $("search").addEventListener("input", renderCatalog);
   $("sortBy").addEventListener("change", renderCatalog);
   $("filterFocus").addEventListener("click", () => $("categoryRow").scrollIntoView({ behavior: "smooth", block: "center" }));

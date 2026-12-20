@@ -76,22 +76,23 @@
     <h3>What MailMart notifies people about</h3>
     <p class="hint">
       Each switch below turns one event on or off for everyone. The two text boxes
-      are the wording that appears in the bell and in the phone's notification
-      shade. Nothing is sent until you save.
+      are the wording that appears in the bell, email and optional phone alert.
+      Changes you make here take effect only after you save.
     </p>
     <p class="chrome-note">
-      The bell is live while a MailMart page is open. Phone alerts are sent by the
-      scheduled sender in <code>.github/workflows/notify-cron.yml</code>: it reads the
-      records that changed since the last run, applies exactly these settings, and
-      pushes to the free ntfy app — so they keep arriving with MailMart closed. That
-      sender runs every five minutes, so treat phone alerts as “within a few
-      minutes”, not instant. See “Notifications” in the README.
+      The bell is live while a MailMart page is open. The scheduled sender in
+      <code>.github/workflows/notify-cron.yml</code> applies these same settings
+      every five minutes, queues email through Firebase Trigger Email, and can
+      publish to ntfy for opted-in phones. Email requires the extension and SMTP
+      credentials to be configured first; otherwise queue rows do not reach inboxes.
+      Treat scheduled email and phone alerts as “within a few minutes”, not instant.
+      See “Notifications” in the README.
     </p>
   </section>
 
   <section class="card" aria-labelledby="broadcastTitleHeading">
     <h3 id="broadcastTitleHeading">Send an announcement</h3>
-    <p class="hint">Broadcast a MailMart update to every member. It appears in the in-app feed when that channel is enabled; opted-in phone-alert subscribers can receive it on the next scheduled run when phone alerts are enabled and configured.</p>
+    <p class="hint">Broadcast a MailMart update to every member. It appears in the in-app feed when enabled; email is queued to registered account addresses when the email channel is on, and opted-in phones may receive it on the next scheduled run. Email delivery requires Firebase Trigger Email and SMTP to be configured.</p>
     <form id="broadcastForm" class="broadcast-form">
       <div class="field">
         <label for="broadcastTitle">Announcement title</label>
@@ -119,10 +120,12 @@
         <span><b>Device alerts</b><span>Ask the browser to raise an alert. The person still has to allow notifications for this site.</span></span></label>
       <label class="channel"><input type="checkbox" id="channelSound">
         <span><b>Chime</b><span>Play a short two-tone sound with a new alert.</span></span></label>
+      <label class="channel"><input type="checkbox" id="channelEmail">
+        <span><b>Email notifications</b><span>Queue alerts to each member’s registered MailMart email, even when they are away. Defaults on for a missing policy; requires Firebase Trigger Email and working SMTP credentials. Turn it off until delivery is configured.</span></span></label>
       <label class="channel"><input type="checkbox" id="channelPhone">
-        <span><b>Phone alerts (ntfy)</b><span>Send to the customer's phone through the free ntfy app, including while MailMart is closed. Delivered by the scheduled sender every few minutes.</span></span></label>
+        <span><b>Phone alerts (ntfy)</b><span>Optional alerts through the ntfy app. Members must opt in under Dashboard → Phone alerts; delivery depends on ntfy and the scheduled sender.</span></span></label>
       <label class="channel"><input type="checkbox" id="channelDigest">
-        <span><b>One message per person</b><span>Combine everything that happened to one account into a single notification. A lone update still keeps its exact wording below; two or more arrive as a short list.</span></span></label>
+        <span><b>One message per person</b><span>Combine everything that happened to one account into one email and one phone alert per run. A lone update keeps its wording; multiple updates arrive as a short digest.</span></span></label>
     </div>
   </section>
 

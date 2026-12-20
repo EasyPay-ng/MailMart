@@ -1,17 +1,17 @@
-name: Send phone alerts
+name: Send notifications
 
 # Why this exists
 # ---------------
 # MailMart is a static site. A page can only notice an order change while it is
 # open, so a customer with the app closed hears nothing. This workflow is the
 # thing that is always awake: every five minutes it runs
-# scripts/notify-worker.mjs, which reads the records that changed, applies the
-# administrator's settings/notifications policy, and pushes to each opted-in
-# customer's ntfy topic.
+# scripts/notify-worker.mjs, applies the administrator's settings/notifications
+# policy, queues email for Firebase Trigger Email, and optionally pushes to
+# opted-in ntfy topics.
 #
-# It is free: public-repository Actions minutes, GitHub's own scheduler, and
-# ntfy.sh (no account, no key). The only credential is the same
-# FIREBASE_SERVICE_ACCOUNT secret the rules-deploy workflow already uses.
+# The worker uses the same FIREBASE_SERVICE_ACCOUNT secret as the rules-deploy
+# workflow. Email delivery additionally needs the Trigger Email extension and
+# SMTP settings configured in Firebase.
 
 on:
   schedule:
@@ -25,7 +25,7 @@ on:
         required: false
         default: "20"
       dry_run:
-        description: "Log alerts without sending (1 = yes)"
+        description: "Log alerts without sending or queueing (1 = yes)"
         required: false
         default: ""
 
@@ -38,7 +38,7 @@ concurrency:
 
 jobs:
   notify:
-    name: Send queued phone alerts
+    name: Send scheduled notifications
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
@@ -64,22 +64,22 @@ jobs:
         run: |
           if [ -z "$KEY" ]; then
             {
-              echo "### Phone alerts are not configured"
+              echo "### Scheduled notifications are not configured"
               echo
               echo 'The `FIREBASE_SERVICE_ACCOUNT` repository secret is not set, so'
-              echo 'nothing can read Firestore on a schedule. The in-app bell keeps'
-              echo 'working; phone alerts stay off until the secret is added.'
+              echo 'the worker cannot read Firestore or queue email/phone alerts.'
+              echo 'The in-app bell keeps working until the secret is added.'
               echo
               echo 'Firebase Console → Project settings → Service accounts → **Generate new private key**,'
               echo 'then GitHub → Settings → Secrets and variables → Actions → **New repository secret**.'
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::FIREBASE_SERVICE_ACCOUNT is missing; phone alerts were not sent."
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT is missing; scheduled notifications were not sent."
             echo "configured=false" >> "$GITHUB_OUTPUT"
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Send alerts
+      - name: Queue email and send phone alerts
         if: steps.guard.outputs.configured == 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -87,4 +87,5 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run || '' }}
           NTFY_BASE: https://ntfy.sh
           MAX_SENDS_PER_RUN: "25"
+          MAX_EMAILS_PER_RUN: "250"
         run: node scripts/notify-worker.mjs
