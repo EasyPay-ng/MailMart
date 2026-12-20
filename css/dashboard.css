@@ -225,6 +225,14 @@ body.dashboard-body .dashboard-wallet-card {
   background: linear-gradient(105deg, #102fae 0%, #145fe0 58%, #13a9ea 100%) !important;
   box-shadow: 0 13px 30px rgba(27, 73, 184, .19) !important;
 }
+/* The shared light-theme panel reset has a high :is() specificity. Keep the
+   wallet hero branded blue instead of letting that generic rule turn it white. */
+body.dashboard-body.mm-light-theme .main > .panel.dashboard-wallet-card {
+  color: #fff !important;
+  border: 1px solid rgba(112, 161, 255, .32) !important;
+  background: linear-gradient(105deg, #102fae 0%, #145fe0 58%, #13a9ea 100%) !important;
+  box-shadow: 0 13px 30px rgba(27, 73, 184, .19) !important;
+}
 body.dashboard-body .dashboard-wallet-card::after { content: ""; position: absolute; z-index: -1; width: 260px; height: 260px; top: -180px; right: 17%; border: 1px solid rgba(255,255,255,.17); border-radius: 50%; box-shadow: 0 0 0 29px rgba(255,255,255,.035),0 0 0 60px rgba(255,255,255,.025); }
 body.dashboard-body .wallet-card-art { position: relative; width: 73px; height: 73px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.28); border-radius: 22px; background: linear-gradient(145deg,rgba(255,255,255,.22),rgba(255,255,255,.06)); box-shadow: inset 0 1px 0 rgba(255,255,255,.18),0 10px 20px rgba(0,20,92,.2); }
 body.dashboard-body .wallet-card-art span { color: #b9ebff; font-size: 44px; font-weight: 900; text-shadow: 0 6px 14px rgba(0,20,92,.3); }

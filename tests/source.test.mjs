@@ -141,6 +141,8 @@ test("dashboard separates admin campaigns from internal promos and preserves liv
   assert.match(banners, /trackMarketplaceBannerEvent\(banner\.id, "clicks"\)/);
   assert.match(styles, /body\.dashboard-body \[hidden\]\s*\{\s*display:\s*none !important/);
   assert.match(styles, /@media \(max-width: 560px\)/);
+  assert.match(styles, /body\.dashboard-body\.mm-light-theme \.main > \.panel\.dashboard-wallet-card \{[\s\S]*?background: linear-gradient\(105deg, #102fae 0%, #145fe0 58%, #13a9ea 100%\) !important;/,
+    "light-mode panel reset cannot turn the wallet balance hero white");
   assert.match(styles, /@media \(max-width: 860px\)[\s\S]*?body\.dashboard-body \.shell \{\s*grid-template-columns: minmax\(0, 1fr\);/,
     "mobile dashboard replaces the desktop sidebar grid track");
   assert.match(styles, /body\.dashboard-body \.wallet-card-bottom \{ flex-direction: column;/,
