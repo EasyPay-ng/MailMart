@@ -64,6 +64,7 @@ body.dashboard-body .side-logo { box-shadow: 0 8px 18px rgba(24, 102, 222, .18);
 body.dashboard-body .nav { gap: 4px; }
 body.dashboard-body .nav-label { padding-top: 16px; letter-spacing: 1.5px; }
 body.dashboard-body .sidebar .back-nav-item {
+  display: none;
   width: 100%;
   color: var(--dash-muted);
   background: transparent;
@@ -423,6 +424,7 @@ body.dashboard-body .dashboard-banner-art .envelope { animation: dashboard-float
   body.dashboard-body .shell { grid-template-columns: minmax(0, 1fr); }
   body.dashboard-body .main { grid-column: 1; min-width: 0; width: 100%; }
   body.dashboard-body .menu-toggle { display: grid; place-items: center; }
+  body.dashboard-body .sidebar .back-nav-item { display: flex; }
   body.dashboard-body .main { max-width: none; padding: 0 16px calc(96px + env(safe-area-inset-bottom)); }
   body.dashboard-body .topbar {
     position: sticky; top: 0; z-index: 20; min-height: 69px;

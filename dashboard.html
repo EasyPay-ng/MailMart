@@ -1386,7 +1386,7 @@ body::before{
         <nav class="nav">
             <span class="nav-label">Menu</span>
 
-            <button class="nav-item back-nav-item" id="dashboardBackBtn" type="button" aria-label="Go back to the previous page">
+            <button class="nav-item back-nav-item" id="dashboardBackBtn" type="button" aria-label="Close navigation menu" title="Close navigation menu">
                 <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/><path d="M9 12h12"/></svg>
                 Back
             </button>
@@ -1413,7 +1413,7 @@ body::before{
 
             <a class="nav-item" href="https://t.me/MailmartNigeria" target="_blank" rel="noopener noreferrer">
                 <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></svg>
-                Telegram Group
+                Follow us on Telegram
             </a>
 
             <a class="nav-item" href="sell.html">
@@ -2181,21 +2181,8 @@ document.getElementById("logoutBtn").addEventListener("click",async()=>{
 /* Sidebar nav
    This handler used to call preventDefault() on every item, which killed the
    hrefs on Orders, Marketplace, Sell, Wallet and Buy Emails: the highlight
-   moved and the page never did. Only items without a destination (the page you
-   are already on) are inert now. */
-const dashboardBackBtn=document.getElementById("dashboardBackBtn");
-dashboardBackBtn.addEventListener("click",()=>{
-    let previous=null;
-    try{ previous=document.referrer?new URL(document.referrer):null; }catch{}
-    const safePrevious=previous&&previous.origin===window.location.origin&&
-        !/\/(?:login|register|index)\.html$/.test(previous.pathname);
-    if(safePrevious&&window.history.length>1){
-        window.history.back();
-        return;
-    }
-    window.location.href="marketplace.html";
-});
-
+   moved and the page never did. The mobile drawer controller closes the
+   no-destination Back button; this handler only manages page navigation. */
 document.querySelectorAll(".nav-item").forEach(item=>{
     item.addEventListener("click",(e)=>{
         if(item.id==="dashboardBackBtn") return;

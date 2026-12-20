@@ -55,6 +55,7 @@ test("official MailMart Telegram destination replaces the in-app community featu
 
   assert.ok((homepage.match(/https:\/\/t\.me\/MailmartNigeria/g) || []).length >= 4);
   assert.match(dashboard, /href="https:\/\/t\.me\/MailmartNigeria"[^>]*target="_blank"/);
+  assert.match(dashboard, /Follow us on Telegram/);
   assert.match(marketplace, /href="https:\/\/t\.me\/MailmartNigeria"[^>]*target="_blank"/);
   assert.match(marketplacePage, /officialTelegram = '<a href="https:\/\/t\.me\/MailmartNigeria"/);
   assert.match(adminMarketplace, /Official Telegram group:[\s\S]*t\.me\/MailmartNigeria/);
@@ -70,9 +71,12 @@ test("official MailMart Telegram destination replaces the in-app community featu
 
 test("mobile workspace drawers stay above their scrim and expose accessible controls", async () => {
   const sidebarCss = await fs.readFile(path.join(root, "css/mobile-sidebar.css"), "utf8");
+  const sidebarBehavior = await fs.readFile(path.join(root, "js/mobile-sidebar.js"), "utf8");
   assert.match(sidebarCss, /\.nav-backdrop\s*\{[\s\S]*?z-index:\s*2/);
   assert.match(sidebarCss, /\.sidebar\s*\{[\s\S]*?z-index:\s*3\s*!important/);
   assert.match(sidebarCss, /body\.nav-open::after\s*\{[\s\S]*?content:\s*none/);
+  assert.match(sidebarBehavior, /sidebar\.addEventListener\("click", \(event\) => \{[\s\S]*?setOpen\(false, \{ restoreFocus: item\.classList\.contains\("back-nav-item"\) \}\);/,
+    "choosing a mobile navigation item closes the drawer and its close control restores focus");
 
   for (const page of ["dashboard", "admin", "admin-email", "email-sale"]) {
     const html = await fs.readFile(path.join(root, page + ".html"), "utf8");
@@ -120,8 +124,13 @@ test("dashboard separates admin campaigns from internal promos and preserves liv
   assert.match(dashboard, /href="css\/dashboard\.css"/);
   assert.match(dashboard, /id="dashboardBannerCarousel"[\s\S]*id="dashboardBannerLink"/);
   assert.match(dashboard, /mountMarketplaceBannerCarousel\("dashboard"\)/);
-  assert.match(dashboard, /id="dashboardBackBtn"[\s\S]*?Back/);
-  assert.match(dashboard, /dashboardBackBtn\.addEventListener\("click"[\s\S]*?window\.history\.back\(\)/);
+  assert.match(dashboard, /id="dashboardBackBtn"[^>]*aria-label="Close navigation menu"[\s\S]*?Back/);
+  assert.doesNotMatch(dashboard, /dashboardBackBtn\.addEventListener|window\.history\.back\(\)/,
+    "the Back control only dismisses the mobile drawer, never navigates browser history");
+  assert.match(styles, /body\.dashboard-body \.sidebar \.back-nav-item \{\s*display: none;/,
+    "the Back control is hidden outside the mobile drawer");
+  assert.match(styles, /@media \(max-width: 860px\)[\s\S]*?body\.dashboard-body \.sidebar \.back-nav-item \{ display: flex; \}/,
+    "the Back control is restored inside the mobile drawer");
   const dashboardIds = [...dashboard.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
   assert.equal(new Set(dashboardIds).size, dashboardIds.length, "dashboard IDs must remain unique");
   for (const match of dashboard.matchAll(/\$\("([^"]+)"\)/g)) {
