@@ -266,7 +266,7 @@ body.dashboard-body .dashboard-stats .stat:nth-child(4) { background: linear-gra
 body.dashboard-body .dashboard-stats .stat .top { gap: 8px; margin-bottom: 8px; }
 body.dashboard-body .dashboard-stats .stat .lbl { min-width: 0; color: #536481 !important; font-size: 8px; font-weight: 850; letter-spacing: .18px; }
 body.dashboard-body .dashboard-stats .stat .badge { width: 30px; height: 30px; flex: 0 0 30px; border: 0 !important; border-radius: 11px; color: #1559c8 !important; background: rgba(255,255,255,.78) !important; box-shadow: 0 4px 9px rgba(30,60,130,.09); }
-body.dashboard-body .dashboard-stats .stat .badge svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+body.dashboard-body .dashboard-stats .stat .badge svg { width: 17px; height: 17px; color: inherit !important; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 body.dashboard-body .dashboard-stats .stat:nth-child(2) .badge { color: #148a61 !important; }
 body.dashboard-body .dashboard-stats .stat:nth-child(3) .badge { color: #7b39c7 !important; }
 body.dashboard-body .dashboard-stats .stat:nth-child(4) .badge { color: #d76a13 !important; }
@@ -302,7 +302,7 @@ body.dashboard-body .dashboard-quick-icon { width: 36px; height: 36px; display: 
 body.dashboard-body .dashboard-quick-action.sell .dashboard-quick-icon { color: #16895b; background: #cef0df; }
 body.dashboard-body .dashboard-quick-action.rent .dashboard-quick-icon { color: #7234b8; background: #e1d3f9; }
 body.dashboard-body .dashboard-quick-action.rewards .dashboard-quick-icon { color: #d17b0b; background: #ffdfb4; }
-body.dashboard-body .dashboard-quick-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+body.dashboard-body .dashboard-quick-icon svg { width: 21px; height: 21px; color: inherit !important; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 body.dashboard-body .dashboard-quick-action strong { color: inherit !important; font-size: 9px; font-weight: 900; line-height: 1.1; }
 body.dashboard-body[data-theme="dark"] .dashboard-section-head h2 { color: #f0f3ff !important; }
 body.dashboard-body[data-theme="dark"] .dashboard-quick-action { color: #f0f3ff !important; border-color: #2b385d; box-shadow: none; }
@@ -341,6 +341,21 @@ body.dashboard-body .dashboard-promo-position { min-width: 27px; color: #fff; fo
 body.dashboard-body .dashboard-promo-pause { width: 21px; height: 21px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.75); border-radius: 50%; color: white; background: rgba(10,31,58,.48); font-size: 8px; font-weight: 900; pointer-events: auto; }
 body.dashboard-body .dashboard-promo-pause:hover { background: rgba(10,31,58,.72); }
 body.dashboard-body[data-theme="dark"] .dashboard-promo-carousel { box-shadow: 0 10px 22px rgba(0,0,0,.25); }
+
+/* The shared light palette resets descendant text globally. Preserve the
+   intentional contrast colors on dashboard controls and promotional surfaces. */
+body.dashboard-body.mm-light-theme .dashboard-banner-eyebrow { color: #fff17a !important; }
+body.dashboard-body.mm-light-theme .dashboard-banner-art .envelope { color: #fff !important; }
+body.dashboard-body.mm-light-theme .dashboard-banner-art .shield { color: #1353c7 !important; }
+body.dashboard-body.mm-light-theme .wallet-card-art span { color: #b9ebff !important; }
+body.dashboard-body.mm-light-theme .dashboard-banner-position,
+body.dashboard-body.mm-light-theme .dashboard-banner-pause,
+body.dashboard-body.mm-light-theme .dashboard-promo-position,
+body.dashboard-body.mm-light-theme .dashboard-promo-pause { color: #fff !important; }
+body.dashboard-body.mm-light-theme .dashboard-quick-icon { color: #095bc7 !important; }
+body.dashboard-body.mm-light-theme .dashboard-quick-action.sell .dashboard-quick-icon { color: #16895b !important; }
+body.dashboard-body.mm-light-theme .dashboard-quick-action.rent .dashboard-quick-icon { color: #7234b8 !important; }
+body.dashboard-body.mm-light-theme .dashboard-quick-action.rewards .dashboard-quick-icon { color: #d17b0b !important; }
 body.dashboard-body .section-title { margin: 22px 0 11px; }
 body.dashboard-body .section-title h2 { color: var(--dash-ink) !important; font-size: 16px; font-weight: 900; letter-spacing: -.35px; }
 body.dashboard-body .section-title .link { color: var(--dash-blue) !important; font-size: 9px; font-weight: 850; }
@@ -395,6 +410,10 @@ body.dashboard-body .dashboard-banner-art .envelope { animation: dashboard-float
   body.dashboard-body .activity-grid,body.dashboard-body .main > .grid-2 { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 860px) {
+  /* The sidebar is a fixed off-canvas drawer on phones; remove its desktop
+     grid track so the main dashboard uses the full viewport width. */
+  body.dashboard-body .shell { grid-template-columns: minmax(0, 1fr); }
+  body.dashboard-body .main { grid-column: 1; min-width: 0; width: 100%; }
   body.dashboard-body .menu-toggle { display: grid; place-items: center; }
   body.dashboard-body .main { max-width: none; padding: 0 16px calc(96px + env(safe-area-inset-bottom)); }
   body.dashboard-body .topbar {
@@ -445,10 +464,13 @@ body.dashboard-body .dashboard-banner-art .envelope { animation: dashboard-float
   body.dashboard-body[data-theme="dark"] .dashboard-bottom-nav { border-color: #293655; background: rgba(14,22,43,.97); box-shadow: 0 -7px 22px rgba(0,0,0,.28); }
   body.dashboard-body .dashboard-bottom-nav .bottom-link { position: relative; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 3px 2px; border: 0; border-radius: 10px; color: #8090aa; background: transparent; font-size: 8px; font-weight: 850; line-height: 1.1; }
   body.dashboard-body .dashboard-bottom-nav .bottom-icon { display: grid; place-items: center; }
-  body.dashboard-body .dashboard-bottom-nav .bottom-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  body.dashboard-body .dashboard-bottom-nav .bottom-icon svg { width: 21px; height: 21px; color: inherit !important; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
   body.dashboard-body .dashboard-bottom-nav .bottom-link.active { color: #145dc8; background: #eef4ff; }
   body.dashboard-body[data-theme="dark"] .dashboard-bottom-nav .bottom-link { color: #a3b1cc; }
   body.dashboard-body[data-theme="dark"] .dashboard-bottom-nav .bottom-link.active { color: #9cc3ff; background: #202d4d; }
+  body.dashboard-body.mm-light-theme .dashboard-bottom-nav .bottom-link { color: #73849c !important; }
+  body.dashboard-body.mm-light-theme .dashboard-bottom-nav .bottom-link.active { color: #145dc8 !important; }
+  body.dashboard-body.mm-light-theme .dashboard-bottom-nav .bottom-icon { color: inherit !important; }
   body.nav-open .dashboard-bottom-nav { display: none; }
 }
 @media (max-width: 560px) {
@@ -490,12 +512,13 @@ body.dashboard-body .dashboard-banner-art .envelope { animation: dashboard-float
   body.dashboard-body .dashboard-wallet-card .wallet-total .label { font-size: 8px; }
   body.dashboard-body .dashboard-wallet-card .wallet-total .amount { font-size: clamp(22px,7.2vw,30px); letter-spacing: -.65px; }
   body.dashboard-body .dashboard-wallet-card .wallet-total .helper { max-width: 220px; font-size: 7.5px; }
-  body.dashboard-body .wallet-card-bottom { gap: 6px; align-items: stretch; }
-  body.dashboard-body .wallet-card-bottom .wallet-metrics { gap: 3px; }
-  body.dashboard-body .wallet-card-bottom .wallet-metric { padding: 5px 4px; border-radius: 7px; }
+  body.dashboard-body .wallet-card-bottom { flex-direction: column; gap: 8px; align-items: stretch; }
+  body.dashboard-body .wallet-card-bottom .wallet-metrics { width: 100%; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+  body.dashboard-body .wallet-card-bottom .wallet-metric { padding: 6px; border-radius: 8px; }
   body.dashboard-body .wallet-card-bottom .wallet-metric span { font-size: 7px; }
   body.dashboard-body .wallet-card-bottom .wallet-metric strong { font-size: 8px; }
-  body.dashboard-body .wallet-fund-link { min-height: 30px; align-self: center; gap: 3px; padding: 0 7px; font-size: 8px; }
+  body.dashboard-body .wallet-card-bottom .wallet-metric:last-child strong { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+  body.dashboard-body .wallet-fund-link { min-height: 30px; align-self: flex-end; gap: 3px; padding: 0 7px; font-size: 8px; }
   body.dashboard-body .wallet-fund-link span { font-size: 12px; }
   body.dashboard-body .dashboard-stats { gap: 6px; margin-bottom: 14px; }
   body.dashboard-body .dashboard-stats .stat { min-height: 79px; padding: 8px 9px; border-radius: 12px; }
