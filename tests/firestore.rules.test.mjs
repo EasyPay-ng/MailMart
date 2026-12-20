@@ -280,6 +280,18 @@ test("admin email payouts accept legacy seller profiles without optional identit
   assert.equal((await sdk.getDoc(sdk.doc(a.db, "transactions/email_payout_legacy-sale"))).data().amount, 1000);
 });
 
+test("allowlisted administrator can pay an email sale when their legacy profile omits isAdmin", async () => {
+  await seed({
+    "users/admin": { uid: admin.uid, email: admin.email, balance: 0, status: "active" },
+    "sales/admin-legacy-profile": { uid: "seller", email: "sold@example.com", status: "approved" }
+  });
+  const a = await client(admin.uid); const wallet = await a.load("js/wallet.js");
+  await assertSucceeds(wallet.payEmailSale({ sale: { id: "admin-legacy-profile", uid: "seller" }, amount: 1000, adminUser: admin }));
+  assert.equal((await sdk.getDoc(sdk.doc(a.db, "users/seller"))).data().balance, 1200);
+  assert.equal((await sdk.getDoc(sdk.doc(a.db, "sales/admin-legacy-profile"))).data().status, "paid");
+  assert.equal((await sdk.getDoc(sdk.doc(a.db, "transactions/email_payout_admin-legacy-profile"))).data().amount, 1000);
+});
+
 test("even an administrator's referral ledger entry is rejected if the source amount is wrong", async () => {
   await seed({ "orders/one": order(), "referrals/buyer": referral("buyer", "referrer", { firstCompletedOrderId: "one", firstPurchaseCompletedAt: 6 }) });
   const db = database(admin.uid); const batch = sdk.writeBatch(db);

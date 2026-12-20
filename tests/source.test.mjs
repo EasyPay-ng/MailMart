@@ -385,6 +385,8 @@ test("all private service and claim queries have deployable indexes and service 
 
 test("rules keep all legacy/new collection boundaries and balanced delimiters (not a rules compiler)", async () => {
   const text = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
+  assert.match(text, /function isFlaggedAdmin\(\)[\s\S]*?\.data\.get\('isAdmin', false\) == true/,
+    "missing admin flags on legacy profiles must not block the allowlisted-email admin check");
   for (const collection of ["users", "sales", "presence", "settings", "transactions", "kyc", "listings", "orders", "mail", "referrals", "referralCodes", "affiliateApplications", "referralClaims", "referralAudit", "pushSubscriptions", "socialOffers", "socialRequests", "rentalCategories", "rentals", "rentalInboxes", "rentalCodes"]) assert.match(text, new RegExp("match /" + collection + "/"), collection);
   assert.doesNotMatch(text, /communityPosts|socialActivities|socialIdShape|socialUidShape|\/following\/|\/reposts\/|\/likes\/|\/reports\//);
   assert.doesNotMatch(text, /[A-Za-z0-9_]\$\(/, "Build dynamic document IDs first, then interpolate them as a full Firestore path segment.");
