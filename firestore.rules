@@ -53,7 +53,10 @@ service cloud.firestore {
     function isFlaggedAdmin() {
       return signedIn()
         && exists(/databases/$(database)/documents/users/$(uid()))
-        && get(/databases/$(database)/documents/users/$(uid())).data.isAdmin == true;
+        // Older administrator profiles may not have this optional field. A
+        // missing flag is simply false; it must not error before the allowlisted
+        // email check in isAdmin() can authorize the named administrator.
+        && get(/databases/$(database)/documents/users/$(uid())).data.get('isAdmin', false) == true;
     }
 
     function isAdmin() {
