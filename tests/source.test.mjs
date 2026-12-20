@@ -141,6 +141,18 @@ test("dashboard separates admin campaigns from internal promos and preserves liv
   assert.match(banners, /trackMarketplaceBannerEvent\(banner\.id, "clicks"\)/);
   assert.match(styles, /body\.dashboard-body \[hidden\]\s*\{\s*display:\s*none !important/);
   assert.match(styles, /@media \(max-width: 560px\)/);
+  assert.match(styles, /@media \(max-width: 860px\)[\s\S]*?body\.dashboard-body \.shell \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+    "mobile dashboard replaces the desktop sidebar grid track");
+  assert.match(styles, /body\.dashboard-body \.wallet-card-bottom \{ flex-direction: column;/,
+    "wallet metrics and funding action stay readable at phone widths");
+  assert.match(styles, /mm-light-theme \.dashboard-bottom-nav \.bottom-link\.active \{ color: #145dc8 !important;/,
+    "the shared light-theme reset does not flatten the mobile active state");
+  assert.match(styles, /body\.dashboard-body \.dashboard-quick-icon svg \{[^}]*color: inherit !important;/,
+    "light-mode icons inherit their action accent instead of the shared text color");
+  assert.match(styles, /mm-light-theme \.dashboard-banner-pause[\s\S]*?color: #fff !important/,
+    "light-mode campaign controls retain contrast over banner imagery");
+  assert.match(styles, /mm-light-theme \.wallet-card-art span \{ color: #b9ebff !important;/,
+    "wallet artwork keeps high contrast in light mode");
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(styles, /dashboard-bottom-nav/);
 });
