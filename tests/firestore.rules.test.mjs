@@ -102,6 +102,37 @@ test("all signed-in members can read announcements, but only an administrator ca
   await assertFails(sdk.getDoc(sdk.doc(database(null), "settings/announcements")));
 });
 
+test("banner analytics allow one signed-in view/click increment and keep totals private", async () => {
+  const memberDb = database("buyer");
+  const anonymousDb = database(null);
+  const adminDb = database(admin.uid);
+  const viewRef = sdk.doc(memberDb, "marketplaceBannerAnalytics/banner-rule1");
+  const clickRef = sdk.doc(memberDb, "marketplaceBannerAnalytics/banner-rule2");
+
+  await assertFails(sdk.setDoc(sdk.doc(anonymousDb, "marketplaceBannerAnalytics/banner-rule1"), {
+    impressions: 1, updatedAt: now()
+  }));
+  await assertFails(sdk.getDoc(viewRef));
+  await assertSucceeds(sdk.setDoc(viewRef, { impressions: 1, updatedAt: now() }));
+  await assertSucceeds(sdk.updateDoc(viewRef, { impressions: sdk.increment(1), updatedAt: now() }));
+  await assertSucceeds(sdk.updateDoc(viewRef, { clicks: sdk.increment(1), updatedAt: now() }));
+  await assertSucceeds(sdk.setDoc(clickRef, { clicks: 1, updatedAt: now() }));
+
+  await assertFails(sdk.setDoc(sdk.doc(memberDb, "marketplaceBannerAnalytics/not-a-banner"), {
+    impressions: 1, updatedAt: now()
+  }));
+  await assertFails(sdk.setDoc(sdk.doc(memberDb, "marketplaceBannerAnalytics/banner-invalid"), {
+    impressions: 1, clicks: 1, updatedAt: now()
+  }));
+  await assertFails(sdk.updateDoc(viewRef, { impressions: sdk.increment(1), clicks: sdk.increment(1), updatedAt: now() }));
+  await assertFails(sdk.updateDoc(viewRef, { impressions: 1, updatedAt: now() }));
+  await assertFails(sdk.getDocs(sdk.collection(memberDb, "marketplaceBannerAnalytics")));
+
+  assert.equal((await assertSucceeds(sdk.getDoc(sdk.doc(adminDb, "marketplaceBannerAnalytics/banner-rule1")))).data().impressions, 2);
+  assert.equal((await assertSucceeds(sdk.getDocs(sdk.collection(adminDb, "marketplaceBannerAnalytics")))).size, 2);
+  await assertSucceeds(sdk.deleteDoc(sdk.doc(adminDb, "marketplaceBannerAnalytics/banner-rule1")));
+});
+
 test("real profile creation writes paired referral/code documents, no balance or affiliate privilege", async () => {
   const c = await client("new-user");
   const refs = await c.load("js/referrals.js");
@@ -201,6 +232,30 @@ test("a fake delivery milestone without completing a shipped order is refused", 
   await seed({ "orders/one": order("one", { status: "paid" }) });
   await assertFails(sdk.updateDoc(sdk.doc(db, "referrals/buyer"), { firstCompletedOrderId: "one", firstPurchaseCompletedAt: now(), updatedAt: now() }));
   await assertFails(sdk.updateDoc(sdk.doc(db, "orders/one"), { status: "completed", completedAt: now(), updatedAt: now() }));
+});
+
+test("email sale admins can request and send codes to the seller; sellers can answer requests but cannot forge admin replies", async () => {
+  await seed({ "sales/s1": {
+    uid: "buyer", email: "sold@example.com", password: "private", status: "pending", submissions: [],
+    claimedBy: null, claimedByEmail: "", claimedAt: null, verificationType: null,
+    verificationStatus: "none", verificationRequestedAt: null, verificationValue: "", createdAt: now()
+  } });
+  const a = await client(admin.uid);
+  const seller = await client("buyer");
+  const adminDesk = await a.load("js/emaildesk.js");
+  const sellerDesk = await seller.load("js/emaildesk.js");
+
+  await assertSucceeds(adminDesk.requestVerification({ id: "s1" }, "code", admin));
+  assert.equal((await sdk.getDoc(sdk.doc(seller.db, "sales/s1"))).data().verificationStatus, "requested");
+  await assertSucceeds(sellerDesk.submitVerification({ id: "s1", verificationType: "code" }, "123456"));
+  assert.equal((await sdk.getDoc(sdk.doc(a.db, "sales/s1"))).data().verificationValue, "123456");
+  await assertFails(sdk.updateDoc(sdk.doc(seller.db, "sales/s1"), {
+    adminReply: "654321", updatedAt: now()
+  }));
+  await assertSucceeds(sdk.updateDoc(sdk.doc(a.db, "sales/s1"), {
+    adminReply: "654321", adminReplyBy: admin.email, adminReplyAt: now(), updatedAt: now()
+  }));
+  assert.equal((await sdk.getDoc(sdk.doc(seller.db, "sales/s1"))).data().adminReply, "654321");
 });
 
 test("admin email payout and one-time referral reward commit together under real rules", async () => {

@@ -77,7 +77,7 @@ test("every catalogue event is valid and defaults are usable", () => {
     assert.deepEqual(policy.events[event.id], { enabled: true, title: event.title, body: event.body });
   }
   assert.deepEqual(policy.channels, {
-    inApp: true, browser: true, sound: true, phone: true, digest: true
+    inApp: true, browser: true, sound: true, email: true, phone: true, digest: true
   });
   assert.deepEqual(policy.audiences, { buyer: true, seller: true, account: true, admin: true });
 });
@@ -390,12 +390,16 @@ test("a long batch is cut for length but still reports every key", () => {
   assert.deepEqual(tiny.keys, ["a", "b"]);
 });
 
-test("digest is on by default and the administrator can switch it off", () => {
+test("digest and email are on by default and the administrator can switch either off", () => {
   assert.equal(resolvePolicy(null).channels.digest, true);
+  assert.equal(resolvePolicy(null).channels.email, true);
   assert.equal(resolvePolicy({ channels: { digest: false } }).channels.digest, false);
   assert.equal(resolvePolicy({ channels: { digest: "no" } }).channels.digest, true);
-  const round = serializePolicy({ channels: { digest: false } });
+  assert.equal(resolvePolicy({ channels: { email: false } }).channels.email, false);
+  assert.equal(resolvePolicy({ channels: { email: "no" } }).channels.email, true);
+  const round = serializePolicy({ channels: { digest: false, email: false } });
   assert.equal(round.channels.digest, false);
+  assert.equal(round.channels.email, false);
 });
 
 test("the one-tap ntfy link is built only where ntfy supports it", () => {

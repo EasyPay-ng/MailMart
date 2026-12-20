@@ -521,6 +521,44 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Banner performance is written by signed-in shoppers, but only as a
+    // single monotonic view/click increment. Aggregate counters are admin-only
+    // to read; clients cannot replace, reset, or arbitrarily inflate a total.
+    match /marketplaceBannerAnalytics/{bannerId} {
+      function validBannerId() {
+        return bannerId.matches('^banner-[a-z0-9]{1,32}$');
+      }
+      function validAnalyticsShape(data) {
+        return data.keys().hasAll(['updatedAt'])
+          && data.keys().hasOnly(['impressions', 'clicks', 'updatedAt'])
+          && data.get('impressions', 0) is int
+          && data.get('impressions', 0) >= 0
+          && data.get('clicks', 0) is int
+          && data.get('clicks', 0) >= 0
+          && data.updatedAt == request.time;
+      }
+      function createsSingleEvent() {
+        let views = request.resource.data.get('impressions', 0);
+        let clicks = request.resource.data.get('clicks', 0);
+        return (views == 1 && clicks == 0) || (views == 0 && clicks == 1);
+      }
+      function incrementsSingleEvent() {
+        let previousViews = resource.data.get('impressions', 0);
+        let previousClicks = resource.data.get('clicks', 0);
+        let nextViews = request.resource.data.get('impressions', 0);
+        let nextClicks = request.resource.data.get('clicks', 0);
+        return (nextViews == previousViews + 1 && nextClicks == previousClicks)
+          || (nextViews == previousViews && nextClicks == previousClicks + 1);
+      }
+
+      allow get, list: if isAdmin();
+      allow create: if signedIn() && validBannerId()
+        && validAnalyticsShape(request.resource.data) && createsSingleEvent();
+      allow update: if signedIn() && validBannerId()
+        && validAnalyticsShape(request.resource.data) && incrementsSingleEvent();
+      allow delete: if isAdmin();
+    }
+
     // ---------- phone alert registrations -------------------------------
     // A customer opts into free phone alerts by registering an ntfy topic.
     // The scheduled sender (scripts/notify-worker.mjs) reads this collection

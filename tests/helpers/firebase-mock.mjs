@@ -29,6 +29,7 @@ export async function createApp(seed = {}, options = {}) {
   }
   function materialize(value, previous, now) {
     if (value?.__stamp) return now;
+    if (value?.__increment !== undefined) return (Number(previous) || 0) + value.__increment;
     if (Object.prototype.toString.call(value) === "[object Date]") return new Date(value.getTime());
     if (value?.__union) return [...(previous || []), ...value.values];
     if (Array.isArray(value)) return value.map((v) => materialize(v, undefined, now));
@@ -49,7 +50,7 @@ export async function createApp(seed = {}, options = {}) {
           await Promise.resolve(); // let concurrent transactions interleave
           return result;
         },
-        set(r, value) { writes.push({ kind: "set", r, value }); },
+        set(r, value, options = {}) { writes.push({ kind: "set", r, value, merge: Boolean(options.merge) }); },
         update(r, value) { writes.push({ kind: "update", r, value }); }
       };
       const result = await operation(tx);
@@ -64,7 +65,7 @@ export async function createApp(seed = {}, options = {}) {
         if (write.kind === "update" && !next.has(write.r.path)) throw new Error("Missing update target");
         const previous = next.get(write.r.path);
         const data = materialize(write.value, previous, now);
-        next.set(write.r.path, write.kind === "update" ? { ...previous, ...data } : data);
+        next.set(write.r.path, write.kind === "update" || write.merge ? { ...(previous || {}), ...data } : data);
       }
       for (const write of writes) {
         store.set(write.r.path, next.get(write.r.path));
@@ -91,12 +92,13 @@ export async function createApp(seed = {}, options = {}) {
     db, auth, doc, collection, runTransaction,
     Timestamp: { fromMillis: (ms) => new Date(ms) },
     getDoc: async (r) => snapshot(r), getDocs,
-    serverTimestamp: () => ({ __stamp: true }), arrayUnion: (...values) => ({ __union: true, values }),
+    serverTimestamp: () => ({ __stamp: true }), increment: (amount = 1) => ({ __increment: Number(amount) }),
+    arrayUnion: (...values) => ({ __union: true, values }),
     query: (c, ...conditions) => ({ kind: "query", path: c.path, conditions }),
     where: (key, _op, value) => ({ kind: "where", key, value }),
     orderBy: (key, direction) => ({ kind: "orderBy", key, direction }),
     onSnapshot: () => () => {},
-    setDoc: async (r, data) => runTransaction(db, (t) => { t.set(r, data); }),
+    setDoc: async (r, data, options = {}) => runTransaction(db, (t) => { t.set(r, data, options); }),
     updateDoc: async (r, data) => runTransaction(db, (t) => { t.update(r, data); }),
     addDoc: async (c, data) => { const r = doc(c); await runTransaction(db, (t) => { t.set(r, data); }); return r; },
     writeBatch: () => {

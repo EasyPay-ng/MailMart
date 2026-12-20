@@ -22,6 +22,7 @@ import {
   where,
   orderBy,
   onSnapshot,
+  increment,
   serverTimestamp,
   runTransaction
 } from "./firebase.js";
@@ -189,6 +190,37 @@ export async function saveMarketplaceBanners(banners) {
     { banners, updatedAt: serverTimestamp() },
     { merge: true }
   );
+}
+
+const MARKETPLACE_BANNER_ANALYTICS = "marketplaceBannerAnalytics";
+const MARKETPLACE_BANNER_ID = /^banner-[a-z0-9]{1,32}$/;
+const MARKETPLACE_BANNER_EVENTS = new Set(["impressions", "clicks"]);
+
+/** Public pages may record only a single monotonic view/click increment. */
+export async function trackMarketplaceBannerEvent(bannerId, event) {
+  if (!MARKETPLACE_BANNER_ID.test(String(bannerId || "")) || !MARKETPLACE_BANNER_EVENTS.has(event)) return false;
+  if (!auth.currentUser) return false;
+  await setDoc(doc(db, MARKETPLACE_BANNER_ANALYTICS, bannerId), {
+    [event]: increment(1),
+    updatedAt: serverTimestamp()
+  }, { merge: true });
+  return true;
+}
+
+/** Analytics are readable by administrators only; public pages never query them. */
+export async function loadMarketplaceBannerAnalytics(bannerIds) {
+  if (!auth.currentUser) throw new Error("You must be signed in to view banner analytics.");
+  const ids = [...new Set((Array.isArray(bannerIds) ? bannerIds : [])
+    .map((id) => String(id || ""))
+    .filter((id) => MARKETPLACE_BANNER_ID.test(id)))];
+  const snapshots = await Promise.all(ids.map((id) => getDoc(doc(db, MARKETPLACE_BANNER_ANALYTICS, id))));
+  return Object.fromEntries(ids.map((id, index) => {
+    const data = snapshots[index].exists() ? snapshots[index].data() : {};
+    return [id, {
+      impressions: Math.max(0, Math.floor(Number(data.impressions) || 0)),
+      clicks: Math.max(0, Math.floor(Number(data.clicks) || 0))
+    }];
+  }));
 }
 
 /** Publish configurable support/social URLs; the official Telegram URL is fixed in public UI. */
