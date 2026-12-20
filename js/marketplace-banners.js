@@ -1,9 +1,9 @@
-import { loadMarketplaceBanners, trackMarketplaceBannerEvent } from "./wallet.js";
+import { loadDashboardBanners, loadMarketplaceBanners, trackMarketplaceBannerEvent } from "./wallet.js";
 import { normalizeMarketplaceBanners } from "./marketplace-banner-policy.js";
 
 const BANNER_ROTATION_MS = 6000;
 
-/** Mount the same admin-managed carousel on either the storefront or dashboard. */
+/** Mount the independent admin-managed marketplace or dashboard carousel. */
 export async function mountMarketplaceBannerCarousel(prefix = "market") {
   const element = (name) => document.getElementById(`${prefix}Banner${name}`);
   const carousel = element("Carousel");
@@ -18,7 +18,10 @@ export async function mountMarketplaceBannerCarousel(prefix = "market") {
   const pause = element("Pause");
   if (![carousel, empty, stage, image, link, previous, next, dots, position, pause].every(Boolean)) return;
 
-  const banners = normalizeMarketplaceBanners(await loadMarketplaceBanners(), location.href);
+  const isDashboard = prefix === "dashboard";
+  const surfaceLabel = isDashboard ? "Dashboard" : "Marketplace";
+  const loadBanners = isDashboard ? loadDashboardBanners : loadMarketplaceBanners;
+  const banners = normalizeMarketplaceBanners(await loadBanners(), location.href);
   let activeIndex = 0;
   let rotationTimer = null;
   let rotationPaused = false;
@@ -30,7 +33,7 @@ export async function mountMarketplaceBannerCarousel(prefix = "market") {
 
   const recordEvent = (banner, eventName) => {
     void trackMarketplaceBannerEvent(banner.id, eventName)
-      .catch((error) => console.warn(`Could not record marketplace banner ${eventName}:`, error));
+      .catch((error) => console.warn(`Could not record ${surfaceLabel.toLowerCase()} banner ${eventName}:`, error));
   };
 
   const updateActiveBanner = () => {
@@ -38,7 +41,7 @@ export async function mountMarketplaceBannerCarousel(prefix = "market") {
     const banner = banners[activeIndex];
     const total = banners.length;
     image.src = banner.image;
-    image.alt = banner.alt || `Marketplace promotion ${activeIndex + 1} of ${total}`;
+    image.alt = banner.alt || `${surfaceLabel} promotion ${activeIndex + 1} of ${total}`;
     stage.setAttribute("aria-label", `Promotion ${activeIndex + 1} of ${total}`);
     position.textContent = `${activeIndex + 1} / ${total}`;
 
@@ -161,7 +164,7 @@ export async function mountMarketplaceBannerCarousel(prefix = "market") {
     }
     const url = new URL(banner.link, location.href);
     const tracking = trackMarketplaceBannerEvent(banner.id, "clicks").catch((error) => {
-      console.warn("Could not record marketplace banner click:", error);
+      console.warn(`Could not record ${surfaceLabel.toLowerCase()} banner click:`, error);
       return false;
     });
     if (url.origin !== location.origin || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

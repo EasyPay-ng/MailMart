@@ -272,7 +272,7 @@
             <div id="linksMsg"></div><button class="btn ghost" id="saveLinksBtn">Save support links</button>
             <hr class="divider">
             <h3>Marketplace banner carousel</h3>
-            <p class="hint">Upload up to five landscape banners, add an optional safe redirect URL to each slide, and review its views, clicks and click-through rate. Banners appear on the marketplace and member dashboard; edits take effect after saving.</p>
+            <p class="hint">Upload up to five landscape banners for the marketplace only. Add an optional safe redirect URL to each slide and review its views, clicks and click-through rate. Dashboard banners are managed separately below.</p>
             <div class="field">
                 <label for="marketBannerFiles">Add banner images</label>
                 <input type="file" id="marketBannerFiles" accept="image/*" multiple>
@@ -283,6 +283,19 @@
             <div class="market-banner-admin-list" id="marketBannerAdminList" aria-live="polite"></div>
             <div id="marketBannerMsg" role="status" aria-live="polite"></div>
             <button class="btn ghost" id="saveMarketBannersBtn" type="button">Save marketplace banners</button>
+            <hr class="divider">
+            <h3>Dashboard banner carousel</h3>
+            <p class="hint">Upload up to five landscape banners shown only on the member dashboard. This starts with the current marketplace slides for continuity; once you save a dashboard set, future edits to either carousel stay separate.</p>
+            <div class="field">
+                <label for="dashboardBannerFiles">Add dashboard banner images</label>
+                <input type="file" id="dashboardBannerFiles" accept="image/*" multiple>
+                <div class="tip">Each image is limited to 180,000 characters and the complete dashboard carousel to 700,000 characters. Recommended: wide landscape artwork.</div>
+            </div>
+            <div class="row-end"><button class="btn ghost" id="refreshDashboardBannerAnalyticsBtn" type="button">Refresh dashboard analytics</button></div>
+            <div class="market-banner-analytics-summary" id="dashboardBannerAnalyticsSummary" aria-live="polite"></div>
+            <div class="market-banner-admin-list" id="dashboardBannerAdminList" aria-live="polite"></div>
+            <div id="dashboardBannerMsg" role="status" aria-live="polite"></div>
+            <button class="btn ghost" id="saveDashboardBannersBtn" type="button">Save dashboard banners</button>
         </div>
     </div>
 
@@ -308,7 +321,7 @@
 import { auth, onAuthStateChanged, firestoreErrorHtml, firestoreErrorSummary } from "./js/firebase.js";
 import { adminStatus, showAccessCheckFailure } from "./js/admin.js";
 import { fileToBase64 } from "./js/image.js";
-import { loadSettings, saveSettings, loadMarketplaceBanners, saveMarketplaceBanners, loadMarketplaceBannerAnalytics, savePublicSocialLinks, formatNaira, formatDate, watchAllTransactions } from "./js/wallet.js";
+import { loadSettings, saveSettings, loadMarketplaceBanners, saveMarketplaceBanners, loadDashboardBanners, saveDashboardBanners, loadMarketplaceBannerAnalytics, savePublicSocialLinks, formatNaira, formatDate, watchAllTransactions } from "./js/wallet.js";
 import { normalizeMarketplaceBanners, normalizeMarketplaceBannerLink, createMarketplaceBannerId, MAX_MARKETPLACE_BANNERS, MAX_MARKETPLACE_BANNER_IMAGE_CHARS, MAX_MARKETPLACE_BANNER_TOTAL_CHARS } from "./js/marketplace-banner-policy.js";
 import {
     CATEGORIES,
@@ -352,6 +365,8 @@ let kycRows = [];
 let settings = null;
 let marketplaceBanners = [];
 let marketplaceBannerAnalytics = {};
+let dashboardBanners = [];
+let dashboardBannerAnalytics = {};
 let adminImage = "";
 let activeDeliveryOrder = null;
 let adminSignatureDrawn = false;
@@ -398,8 +413,19 @@ async function start() {
         const detail = error.code ? firestoreErrorSummary(error, "marketplace banners") : error.message;
         $("marketBannerMsg").innerHTML = `<div class="notice bad">Could not load the current carousel, so banner edits are disabled to avoid overwriting it. ${esc(detail || "Reload and try again.")}</div>`;
     }
+    try {
+        dashboardBanners = normalizeMarketplaceBanners(await loadDashboardBanners(), location.href);
+    } catch (error) {
+        dashboardBanners = [];
+        $("dashboardBannerFiles").disabled = true;
+        $("saveDashboardBannersBtn").disabled = true;
+        const detail = error.code ? firestoreErrorSummary(error, "dashboard banners") : error.message;
+        $("dashboardBannerMsg").innerHTML = `<div class="notice bad">Could not load the current dashboard carousel, so edits are disabled to avoid overwriting it. ${esc(detail || "Reload and try again.")}</div>`;
+    }
     renderMarketplaceBannerAdmin();
     await refreshMarketplaceBannerAnalytics(true);
+    renderDashboardBannerAdmin();
+    await refreshDashboardBannerAnalytics(true);
     renderCategoryAffiliateRates();
 
     watchAllOrders((rows) => {
@@ -1049,6 +1075,167 @@ $("saveMarketBannersBtn").addEventListener("click", async () => {
     } catch (error) {
         const detail = error.code ? firestoreErrorSummary(error, "marketplace banners") : error.message;
         $("marketBannerMsg").innerHTML = `<div class="notice bad">${esc(detail || "Could not save the marketplace banners.")}</div>`;
+    } finally {
+        button.disabled = false;
+    }
+});
+
+function renderDashboardBannerAnalyticsSummary() {
+    const views = dashboardBanners.reduce((sum, banner) => sum + Number(dashboardBannerAnalytics[banner.id]?.impressions || 0), 0);
+    const clicks = dashboardBanners.reduce((sum, banner) => sum + Number(dashboardBannerAnalytics[banner.id]?.clicks || 0), 0);
+    const rate = views ? (clicks / views * 100).toFixed(1) : "0.0";
+    $("dashboardBannerAnalyticsSummary").innerHTML = `
+        <span><b>${views.toLocaleString("en-NG")}</b> total views</span>
+        <span><b>${clicks.toLocaleString("en-NG")}</b> total clicks</span>
+        <span><b>${rate}%</b> click-through rate</span>`;
+}
+
+function renderDashboardBannerAdmin() {
+    const container = $("dashboardBannerAdminList");
+    renderDashboardBannerAnalyticsSummary();
+    if (!dashboardBanners.length) {
+        container.innerHTML = '<p class="hint">No dashboard banners yet. Choose one or more image files above to build this carousel.</p>';
+        return;
+    }
+    container.innerHTML = dashboardBanners.map((banner, index) => {
+        const stats = dashboardBannerAnalytics[banner.id] || { impressions: 0, clicks: 0 };
+        const rate = stats.impressions ? (stats.clicks / stats.impressions * 100).toFixed(1) : "0.0";
+        return `
+        <article class="market-banner-admin-item">
+            <img src="${esc(banner.image)}" alt="">
+            <div class="banner-admin-actions"><span class="tip">Dashboard banner ${index + 1}</span><button class="btn small ghost" type="button" data-remove-dashboard-banner="${index}">Remove</button></div>
+            <div class="field"><label for="dashboardBannerAlt${index}">Image description (optional)</label><input type="text" id="dashboardBannerAlt${index}" data-dashboard-banner-alt="${index}" maxlength="160" value="${esc(banner.alt)}" placeholder="Describe the promotion"></div>
+            <div class="field"><label for="dashboardBannerLink${index}">Redirect link (optional)</label><input type="text" id="dashboardBannerLink${index}" data-dashboard-banner-link="${index}" maxlength="1000" value="${esc(banner.link)}" placeholder="/dashboard.html or https://example.com" inputmode="url" autocomplete="off"><div class="tip">Use a MailMart page path or an HTTPS link.</div></div>
+            <div class="market-banner-metrics" aria-label="Dashboard banner ${index + 1} analytics">
+                <span><b>${stats.impressions.toLocaleString("en-NG")}</b>views</span>
+                <span><b>${stats.clicks.toLocaleString("en-NG")}</b>clicks</span>
+                <span><b>${rate}%</b>CTR</span>
+            </div>
+        </article>`;
+    }).join("");
+}
+
+async function refreshDashboardBannerAnalytics(silent = false) {
+    const button = $("refreshDashboardBannerAnalyticsBtn");
+    if (button) button.disabled = true;
+    try {
+        dashboardBannerAnalytics = await loadMarketplaceBannerAnalytics(dashboardBanners.map((banner) => banner.id));
+        renderDashboardBannerAdmin();
+        if (!silent) $("dashboardBannerMsg").innerHTML = '<div class="notice good">Dashboard banner analytics refreshed.</div>';
+    } catch (error) {
+        dashboardBannerAnalytics = {};
+        renderDashboardBannerAdmin();
+        if (!silent) {
+            const detail = error.code ? firestoreErrorSummary(error, "dashboard banner analytics") : error.message;
+            $("dashboardBannerMsg").innerHTML = `<div class="notice bad">Could not load dashboard banner analytics. ${esc(detail || "Try again shortly.")}</div>`;
+        }
+    } finally {
+        if (button) button.disabled = false;
+    }
+}
+
+$("dashboardBannerFiles").addEventListener("change", async (event) => {
+    const input = event.currentTarget;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+    const message = $("dashboardBannerMsg");
+    if (dashboardBanners.length + files.length > MAX_MARKETPLACE_BANNERS) {
+        message.innerHTML = `<div class="notice bad">The dashboard carousel can contain at most ${MAX_MARKETPLACE_BANNERS} banners. Remove a slide or select fewer files.</div>`;
+        input.value = "";
+        return;
+    }
+
+    input.disabled = true;
+    const pending = [];
+    try {
+        message.innerHTML = '<div class="notice info">Compressing dashboard banner images…</div>';
+        for (const file of files) {
+            const image = await fileToBase64(file, {
+                maxEdge: 1280,
+                quality: 0.7,
+                maxBase64Chars: MAX_MARKETPLACE_BANNER_IMAGE_CHARS
+            });
+            pending.push({
+                id: createMarketplaceBannerId(),
+                image,
+                alt: `Dashboard banner ${dashboardBanners.length + pending.length + 1}`,
+                link: ""
+            });
+            const totalChars = [...dashboardBanners, ...pending].reduce((sum, banner) => sum + banner.image.length, 0);
+            if (totalChars > MAX_MARKETPLACE_BANNER_TOTAL_CHARS) {
+                throw new Error("The combined dashboard carousel images exceed 700,000 characters. Remove a banner or choose smaller images.");
+            }
+        }
+        dashboardBanners = [...dashboardBanners, ...pending];
+        renderDashboardBannerAdmin();
+        message.innerHTML = `<div class="notice good">Compressed ${pending.length} dashboard image${pending.length === 1 ? "" : "s"}. Review the descriptions, then save to publish.</div>`;
+    } catch (error) {
+        message.innerHTML = `<div class="notice bad">${esc(error.message || "Could not process those dashboard banner images.")}</div>`;
+    } finally {
+        input.disabled = false;
+        input.value = "";
+    }
+});
+
+$("dashboardBannerAdminList").addEventListener("input", (event) => {
+    const altInput = event.target.closest("[data-dashboard-banner-alt]");
+    const linkInput = event.target.closest("[data-dashboard-banner-link]");
+    if (!altInput && !linkInput) return;
+    const index = Number((altInput || linkInput).dataset.dashboardBannerAlt ?? (altInput || linkInput).dataset.dashboardBannerLink);
+    if (!dashboardBanners[index]) return;
+    if (altInput) dashboardBanners[index].alt = altInput.value.slice(0, 160);
+    if (linkInput) dashboardBanners[index].link = linkInput.value.slice(0, 1000);
+});
+
+$("dashboardBannerAdminList").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-remove-dashboard-banner]");
+    if (!button) return;
+    const index = Number(button.dataset.removeDashboardBanner);
+    if (!Number.isInteger(index) || index < 0 || index >= dashboardBanners.length) return;
+    dashboardBanners.splice(index, 1);
+    renderDashboardBannerAdmin();
+    $("dashboardBannerMsg").innerHTML = '<div class="notice info">Dashboard slide removed from the draft. Save to publish this change.</div>';
+});
+
+$("refreshDashboardBannerAnalyticsBtn").addEventListener("click", () => refreshDashboardBannerAnalytics(false));
+
+$("saveDashboardBannersBtn").addEventListener("click", async () => {
+    const altValues = new Map(Array.from(document.querySelectorAll("[data-dashboard-banner-alt]"))
+        .map((input) => [Number(input.dataset.dashboardBannerAlt), input.value.trim()]));
+    const linkValues = new Map(Array.from(document.querySelectorAll("[data-dashboard-banner-link]"))
+        .map((input) => [Number(input.dataset.dashboardBannerLink), input.value.trim()]));
+    const banners = dashboardBanners.map((banner, index) => ({
+        id: banner.id,
+        image: banner.image,
+        alt: (altValues.get(index) || banner.alt || `Dashboard banner ${index + 1}`).slice(0, 160),
+        link: normalizeMarketplaceBannerLink(linkValues.get(index) ?? banner.link, location.href)
+    }));
+    const invalidIndex = banners.findIndex((banner, index) =>
+        (linkValues.get(index) || "").trim() && banner.link === null);
+    if (invalidIndex >= 0) {
+        $("dashboardBannerMsg").innerHTML = '<div class="notice bad">Use a MailMart page path or a valid HTTPS redirect link. Other protocols and insecure external links are not allowed.</div>';
+        document.querySelector(`[data-dashboard-banner-link="${invalidIndex}"]`)?.focus();
+        return;
+    }
+    const totalChars = banners.reduce((sum, banner) => sum + banner.image.length, 0);
+    if (banners.length > MAX_MARKETPLACE_BANNERS || totalChars > MAX_MARKETPLACE_BANNER_TOTAL_CHARS
+        || banners.some((banner) => typeof banner.image !== "string"
+            || banner.image.length > MAX_MARKETPLACE_BANNER_IMAGE_CHARS
+            || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(banner.image))) {
+        $("dashboardBannerMsg").innerHTML = '<div class="notice bad">The dashboard banner set is invalid or exceeds the Firestore-safe size limit.</div>';
+        return;
+    }
+    const button = $("saveDashboardBannersBtn");
+    button.disabled = true;
+    try {
+        await saveDashboardBanners(banners);
+        dashboardBanners = banners;
+        await refreshDashboardBannerAnalytics(true);
+        renderDashboardBannerAdmin();
+        $("dashboardBannerMsg").innerHTML = `<div class="notice good">Saved ${banners.length} dashboard banner${banners.length === 1 ? "" : "s"}. The dashboard carousel is updated independently.</div>`;
+    } catch (error) {
+        const detail = error.code ? firestoreErrorSummary(error, "dashboard banners") : error.message;
+        $("dashboardBannerMsg").innerHTML = `<div class="notice bad">${esc(detail || "Could not save the dashboard banners.")}</div>`;
     } finally {
         button.disabled = false;
     }

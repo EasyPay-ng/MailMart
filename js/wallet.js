@@ -33,6 +33,7 @@ import { prepareLifetimeReferral } from "./referral-rewards.js";
 
 export const SETTINGS_ID = "platform";
 export const MARKETPLACE_BANNERS_SETTINGS_ID = "marketplaceBanners";
+export const DASHBOARD_BANNERS_SETTINGS_ID = "dashboardBanners";
 export const TRANSACTIONS = "transactions";
 
 /* ------------------------------------------------------------------ */
@@ -177,7 +178,7 @@ export async function saveSettings(values) {
   );
 }
 
-/** Keep the image-heavy carousel payload out of the frequently-read platform settings document. */
+/** Store image-heavy carousel payloads in dedicated settings documents, separate from platform config. */
 export async function loadMarketplaceBanners() {
   const snap = await getDoc(doc(db, "settings", MARKETPLACE_BANNERS_SETTINGS_ID));
   return snap.exists() && Array.isArray(snap.data().banners) ? snap.data().banners : [];
@@ -187,6 +188,25 @@ export async function saveMarketplaceBanners(banners) {
   if (!Array.isArray(banners) || banners.length > 5) throw new Error("Marketplace banners must be an array of up to five slides.");
   await setDoc(
     doc(db, "settings", MARKETPLACE_BANNERS_SETTINGS_ID),
+    { banners, updatedAt: serverTimestamp() },
+    { merge: true }
+  );
+}
+
+/** The dashboard has its own banner set; existing installations fall back to the
+ * marketplace set until the first dashboard-specific save, preserving the
+ * current appearance during the separation. An explicitly saved empty array
+ * remains empty and does not fall back. */
+export async function loadDashboardBanners() {
+  const snap = await getDoc(doc(db, "settings", DASHBOARD_BANNERS_SETTINGS_ID));
+  if (snap.exists()) return Array.isArray(snap.data().banners) ? snap.data().banners : [];
+  return loadMarketplaceBanners();
+}
+
+export async function saveDashboardBanners(banners) {
+  if (!Array.isArray(banners) || banners.length > 5) throw new Error("Dashboard banners must be an array of up to five slides.");
+  await setDoc(
+    doc(db, "settings", DASHBOARD_BANNERS_SETTINGS_ID),
     { banners, updatedAt: serverTimestamp() },
     { merge: true }
   );
