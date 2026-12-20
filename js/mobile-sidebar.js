@@ -47,8 +47,10 @@ export function mountMobileSidebar({
   backdrop.addEventListener("click", () => setOpen(false, { restoreFocus: true }));
 
   // Choosing a destination dismisses the drawer; links keep their normal navigation.
+  // A close-only Back control returns focus to the menu toggle instead.
   sidebar.addEventListener("click", (event) => {
-    if (event.target.closest(".nav-item")) setOpen(false);
+    const item = event.target.closest(".nav-item");
+    if (item) setOpen(false, { restoreFocus: item.classList.contains("back-nav-item") });
   });
 
   document.addEventListener("keydown", (event) => {
