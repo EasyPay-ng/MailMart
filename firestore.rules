@@ -179,11 +179,15 @@ service cloud.firestore {
       allow update: if signedIn() && (
         (userId == uid() && (ownProfileEdit() || listingFeeBalanceChange()))
         || (isAdmin()
-            && request.resource.data.uid == resource.data.uid
+            // Use safe defaults for older profiles that predate these fields.
+            // Admin wallet credits must not fail just because a legacy user
+            // document has no explicit uid/isAdmin/referral metadata; fields
+            // that do exist still cannot be changed by this branch.
+            && request.resource.data.get('uid', userId) == resource.data.get('uid', userId)
             && request.resource.data.get('referredBy', null) == resource.data.get('referredBy', null)
             && request.resource.data.get('referralCode', null) == resource.data.get('referralCode', null)
-            && (request.resource.data.isAdmin == resource.data.isAdmin
-                || request.resource.data.isAdmin == emailIsAdmin(resource.data.email)))
+            && (request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false)
+                || request.resource.data.get('isAdmin', false) == emailIsAdmin(resource.data.get('email', null))))
       );
 
       allow delete: if false;
