@@ -82,6 +82,14 @@ test("email payout credits the seller plus exactly one ₦200 referrer reward ac
   assert.equal(app.data("users/buyer").balance, 7000);
   assert.equal(app.data("users/referrer").balance, 300);
   assert.equal(app.data("transactions/email_referral_buyer").amount, 200);
+  for (const id of ["s1", "s2"]) {
+    assert.equal(app.data(`sales/${id}`).status, "paid");
+    assert.equal(app.data(`sales/${id}`).payout, 1000);
+    assert.deepEqual(
+      (({ uid, amount, direction, status, saleId }) => ({ uid, amount, direction, status, saleId }))(app.data(`transactions/email_payout_${id}`)),
+      { uid: "buyer", amount: 1000, direction: "credit", status: "completed", saleId: id }
+    );
+  }
   assert.ok(["s1", "s2"].includes(app.data("referrals/buyer").emailSaleId));
   assert.ok(app.stats.retries >= 1);
   await assert.rejects(wallet.payEmailSale({ sale: { id: "s1", uid: "buyer" }, amount: 1000, adminUser: admin }), /Approve/);
