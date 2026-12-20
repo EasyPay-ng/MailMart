@@ -12,6 +12,26 @@ function seed(extra = {}) {
 }
 const user = (uid) => ({ uid, email: uid + "@example.com", displayName: uid });
 
+test("dashboard and marketplace carousel uploads are stored independently", async () => {
+  const marketplace = [{ id: "banner-market1", image: "data:image/jpeg;base64,AAAA", alt: "Market", link: "" }];
+  const dashboard = [{ id: "banner-dash001", image: "data:image/jpeg;base64,BBBB", alt: "Dashboard", link: "" }];
+  const app = await createApp({ "settings/marketplaceBanners": { banners: marketplace } });
+  const wallet = await app.load("js/wallet.js");
+
+  // Keep current dashboards populated until an administrator saves their own set.
+  assert.deepEqual(await wallet.loadDashboardBanners(), marketplace);
+  await wallet.saveDashboardBanners(dashboard);
+  assert.deepEqual(await wallet.loadDashboardBanners(), dashboard);
+  assert.deepEqual(await wallet.loadMarketplaceBanners(), marketplace);
+
+  await wallet.saveMarketplaceBanners([{ ...marketplace[0], alt: "Updated marketplace" }]);
+  assert.deepEqual((await wallet.loadDashboardBanners())[0].alt, "Dashboard");
+  assert.deepEqual((await wallet.loadMarketplaceBanners())[0].alt, "Updated marketplace");
+
+  await wallet.saveDashboardBanners([]);
+  assert.deepEqual(await wallet.loadDashboardBanners(), [], "an intentionally empty dashboard set must not fall back to marketplace banners");
+});
+
 test("registration atomically records attribution and a code, but pays NOTHING", async () => {
   const app = await createApp({ "referralCodes/MM-referrer": { uid: "referrer", affiliateActive: false } });
   const refs = await app.load("js/referrals.js");

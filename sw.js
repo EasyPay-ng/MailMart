@@ -1,7 +1,7 @@
 // MailMart service worker: installable app shell, offline navigation fallback,
 // and the click target for notification-shade alerts. Firebase requests to
 // Google remain outside this worker's same-origin cache by design.
-const CACHE_NAME = "mailmart-app-shell-v6";
+const CACHE_NAME = "mailmart-app-shell-v7";
 const APP_BASE = new URL("./", self.registration.scope);
 
 const APP_FILES = [

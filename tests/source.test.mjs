@@ -221,7 +221,7 @@ test("PWA manifest, install controls and service worker cover every site page", 
   assert.match(installer, /appinstalled/);
   assert.match(installer, /Add to Home Screen/);
   assert.match(installer, /navigator\.serviceWorker\.register/);
-  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v6"/);
+  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v7"/);
   assert.match(worker, /"css\/dashboard\.css"/);
   assert.match(worker, /"js\/marketplace-banner-policy\.js"/);
   assert.match(worker, /"js\/marketplace-banners\.js"/);
@@ -320,6 +320,10 @@ test("marketplace storefront is restored, theme-aware, and mounts safe admin-man
   assert.match(html, /class="market-rewards-banner"[\s\S]*href="referrals\.html"/);
   assert.match(html, /class="market-bottom-nav"[\s\S]*Wishlist[\s\S]*Account/);
   assert.match(admin, /id="marketBannerFiles"[^>]*multiple/);
+  assert.match(admin, /id="dashboardBannerFiles"[^>]*multiple/);
+  assert.match(admin, /Dashboard banner carousel/);
+  assert.match(admin, /Save marketplace banners/);
+  assert.match(admin, /Save dashboard banners/);
   assert.match(admin, /Upload up to five landscape banners/);
   assert.match(policy, /MAX_MARKETPLACE_BANNERS = 5/);
   assert.match(policy, /MAX_MARKETPLACE_BANNER_IMAGE_CHARS = 180000/);
@@ -331,9 +335,14 @@ test("marketplace storefront is restored, theme-aware, and mounts safe admin-man
   assert.match(admin, /loadMarketplaceBannerAnalytics/);
   assert.match(admin, /click-through rate/);
   assert.match(admin, /saveMarketplaceBanners\(banners\)/);
+  assert.match(admin, /saveDashboardBanners\(banners\)/);
   assert.match(wallet, /settings", MARKETPLACE_BANNERS_SETTINGS_ID/);
+  assert.match(wallet, /settings", DASHBOARD_BANNERS_SETTINGS_ID/);
+  assert.match(wallet, /loadDashboardBanners[\s\S]*?return loadMarketplaceBanners\(\)/);
   assert.match(page, /mountMarketplaceBannerCarousel\("market"\)/);
-  assert.match(carousel, /loadMarketplaceBanners\(\)/);
+  assert.match(await fs.readFile(path.join(root, "dashboard.html"), "utf8"), /mountMarketplaceBannerCarousel\("dashboard"\)/);
+  assert.match(carousel, /const isDashboard = prefix === "dashboard"/);
+  assert.match(carousel, /isDashboard \? loadDashboardBanners : loadMarketplaceBanners/);
   assert.match(carousel, /empty\.hidden = false/);
   assert.match(carousel, /stage\.hidden = true/);
   assert.match(carousel, /setInterval\(\(\) => showBanner/);
