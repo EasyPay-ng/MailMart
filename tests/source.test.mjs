@@ -170,7 +170,7 @@ test("dashboard separates admin campaigns from internal promos and preserves liv
 
 test("email sale verification requests sync between seller and admin without masking a saved sale as a Firestore error", async () => {
   const seller = await fs.readFile(path.join(root, "email-sale.html"), "utf8");
-  const admin = await fs.readFile(path.join(root, "admin-email.html"), "utf8");
+  const admin = await fs.readFile(path.join(root, "admin.html"), "utf8");
   const desk = await fs.readFile(path.join(root, "js/emaildesk.js"), "utf8");
 
   assert.match(seller, /function setVerification\(data\)/);
@@ -179,12 +179,17 @@ test("email sale verification requests sync between seller and admin without mas
   assert.match(seller, /verifyForm\.addEventListener\("submit"/);
   assert.match(seller, /submitVerification\(currentSale,value\)/);
   assert.match(seller, /Could not sync your sale status/);
+  assert.match(admin, /<a class="nav-item active" href="admin\.html">/,
+    "Sales Review opens the page that includes the seller reply controls");
   assert.match(admin, /import \{ requestVerification \} from "\.\/js\/emaildesk\.js"/);
   assert.match(admin, /data-action="request-code"/);
   assert.match(admin, /data-action="request-prompt"/);
   assert.match(admin, /data-action="send-reply"/);
   assert.match(admin, /adminReply:reply\.slice\(0,200\)/);
   assert.match(admin, /await requestVerification\(sale,requestedType,adminUser\)/);
+  assert.match(admin, /import \{ payEmailSale, formatNaira \} from "\.\/js\/wallet\.js"/);
+  assert.match(admin, /await payEmailSale\(\{ sale, amount, adminUser \}\)/);
+  assert.match(admin, /Credit seller wallet/);
   assert.match(desk, /export async function requestVerification\(job, type, user\)/);
 
   const writeAt = seller.indexOf("ref=await addDoc(collection(db,\"sales\")");
