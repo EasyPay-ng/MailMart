@@ -1363,6 +1363,15 @@ service cloud.firestore {
       }
     }
 
+    // ---------- GSUBZ airtime, data, electricity and cable orders --------
+    // Only callable Cloud Functions may create or settle VTU orders because
+    // they reserve/refund wallet funds and call the provider using a secret.
+    // A member may read only their own order; administrators can review all.
+    match /vtuOrders/{orderId} {
+      allow read: if signedIn() && (isAdmin() || resource.data.uid == uid());
+      allow create, update, delete: if false;
+    }
+
     // ---------- reviewed social assets and authorized manual rentals -----
     match /socialOffers/{offerId} {
       allow read: if signedIn();

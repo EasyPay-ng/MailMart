@@ -1,7 +1,7 @@
 # MailMart
 
-Static MailMart frontend backed by Firebase Authentication, Cloud Firestore, and
-Firestore Security Rules.
+Static MailMart frontend backed by Firebase Authentication and Cloud Firestore,
+with Firestore Security Rules and callable Cloud Functions for server-only integrations.
 
 ## Firebase setup
 
@@ -93,6 +93,50 @@ Optionally, `scripts/set-admin-claims.mjs` sets an `admin: true` custom claim
 via the Firebase Admin SDK. The app does not depend on it, but it is convenient
 if you add a backend later. It needs a service-account key, which must never be
 committed.
+
+## GSUBZ airtime and bill-payment integration
+
+`vtu.html` sells airtime, data bundles, electricity payments and cable-TV
+subscriptions from the existing MailMart wallet. The frontend calls Firebase
+callable Cloud Functions; it never calls GSUBZ directly and never contains the
+GSUBZ API key. `functions/index.js` validates the live catalogue and prices,
+reserves the wallet amount in a Firestore transaction, submits the GSUBZ order
+with a stable request ID, and records completion/refunds in the transaction
+ledger. Ambiguous timeouts are checked with GSUBZ's transaction verification
+endpoint instead of blindly resubmitting a paid request. TV and electricity
+orders verify the decoder/meter number before checkout.
+
+Before enabling this in production:
+
+1. Confirm the GSUBZ account is approved for API use and has enough provider
+   balance. Obtain its API key from the GSUBZ dashboard. **Do not put the key in
+   Git, browser JavaScript, chat, or the public Firebase configuration.**
+2. Set the provider key as a Firebase Secret and deploy the backend/rules:
+
+   ```sh
+   firebase functions:secrets:set GSUBZ_API_KEY
+   firebase deploy --only functions,firestore:rules
+   ```
+
+   Paste the secret into the Firebase CLI prompt locally; don't pass it on a
+   command line. Functions require the Blaze plan and a billing-enabled Google
+   Cloud project. The `Deploy Firebase Functions` GitHub Actions workflow also
+   deploys changed backend code from `main` once the repository's
+   `FIREBASE_SERVICE_ACCOUNT` Actions secret is configured. The separate
+   Firestore workflow deploys the security rules.
+3. Publish `vtu.html`, `js/vtu-page.js`, `css/vtu.css`, and the updated
+   `js/firebase.js` to the static site. The frontend targets the Firebase
+   Functions `us-central1` region. If MailMart's project uses a different
+   region, change that in `js/vtu-page.js` before deploying.
+4. Run the verification steps below and first place test purchases with a
+   small value. Provider balance and MailMart wallet balance are separate:
+   MailMart customer wallet credits do not fund the GSUBZ provider account.
+
+The page charges the live GSUBZ public plan price, with a safeguard that the
+customer price is never below the live API price. No extra markup is added by
+the integration. Airtime and electricity amounts are flexible; data and cable
+plans are refreshed from the provider. Only airtime, data, electricity and
+cable categories are exposed (not other GSUBZ catalog products).
 
 ## Marketplace
 
