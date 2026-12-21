@@ -221,7 +221,7 @@ test("PWA manifest, install controls and service worker cover every site page", 
   assert.match(installer, /appinstalled/);
   assert.match(installer, /Add to Home Screen/);
   assert.match(installer, /navigator\.serviceWorker\.register/);
-  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v8"/);
+  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v9"/);
   assert.match(worker, /"vtu.html"/);
   assert.match(worker, /"css\/vtu.css"/);
   assert.match(worker, /"js\/vtu-page.js"/);

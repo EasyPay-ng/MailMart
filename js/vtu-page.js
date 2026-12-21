@@ -10,7 +10,7 @@ const functions = getFunctions(app, "us-central1");
 const callable = (name) => httpsCallable(functions, name);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const labels = { airtime: "Airtime", data: "Mobile data", electricity: "Electricity", tv: "Cable TV" };
-let services = [], plans = [], orders = [], busy = false, verifying = false;
+let services = [], plans = [], orders = [], busy = false, verifying = false, catalogBusy = false;
 let verifiedNumberKey = "", lastPurchaseAttempt = null;
 let stopOrders = null;
 function showMessage(text, kind = "info") { $("pageMsg").innerHTML = `<div class="notice ${kind}">${esc(text)}</div>`; }
@@ -139,6 +139,45 @@ function idempotencyKeyFor(orderInput) {
   }
   return lastPurchaseAttempt.key;
 }
+function catalogErrorMessage(error) {
+  const code = String(error?.code || "").replace(/^functions\//, "");
+  if (code === "not-found") return "MailMart’s GSubz backend function isn’t deployed yet. Ask an administrator to deploy Firebase Functions and configure the GSUBZ_API_KEY secret. No wallet funds were charged.";
+  if (code === "unauthenticated") return "Your sign-in expired. Sign in again to load GSubz services.";
+  if (code === "failed-precondition") return error.message || "Verify your email before using GSubz services.";
+  if (["unavailable", "deadline-exceeded", "internal"].includes(code)) return "Could not reach the GSubz service right now. The backend may be unavailable or not fully configured. No wallet funds were charged. Try again shortly.";
+  return `${error?.message || "Could not load GSubz services."} No wallet funds were charged.`;
+}
+async function loadCatalog() {
+  if (catalogBusy) return;
+  catalogBusy = true;
+  $("retryCatalog").hidden = true;
+  $("category").disabled = true;
+  $("category").innerHTML = '<option value="">Loading services…</option>';
+  $("service").disabled = true;
+  $("service").innerHTML = '<option value="">Choose a category first</option>';
+  $("pageMsg").textContent = "";
+  try {
+    const result = await callable("getVtuCatalog")();
+    services = Array.isArray(result.data?.services) ? result.data.services : [];
+    const categories = [...new Set(services.map((service) => service.category))];
+    $("category").innerHTML = '<option value="">Choose a service</option>' + categories.map((category) => `<option value="${esc(category)}">${esc(labels[category] || category)}</option>`).join("");
+    $("category").disabled = !categories.length;
+    if (!categories.length) {
+      showMessage("No airtime, data, electricity, or cable providers are available right now.", "warn");
+      $("retryCatalog").hidden = false;
+    }
+  } catch (error) {
+    services = [];
+    $("category").innerHTML = '<option value="">Services unavailable</option>';
+    $("service").innerHTML = '<option value="">Services unavailable</option>';
+    $("purchaseButton").disabled = true;
+    $("purchaseButton").textContent = "Services unavailable";
+    showMessage(catalogErrorMessage(error), "warn");
+    $("retryCatalog").hidden = false;
+  } finally {
+    catalogBusy = false;
+  }
+}
 onAuthStateChanged(auth, async (user) => {
   if (!user) { location.href = "login.html"; return; }
   try {
@@ -151,15 +190,12 @@ onAuthStateChanged(auth, async (user) => {
     stopOrders = onSnapshot(query(collection(db, "vtuOrders"), where("uid", "==", user.uid)), (snapshot) => {
       orders = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })); renderOrders();
     }, (error) => { $("orderHistory").innerHTML = firestoreErrorHtml(error, "your VTU purchases"); });
-    const result = await callable("getVtuCatalog")();
-    services = Array.isArray(result.data?.services) ? result.data.services : [];
-    const categories = [...new Set(services.map((service) => service.category))];
-    $("category").innerHTML = '<option value="">Choose a service</option>' + categories.map((category) => `<option value="${esc(category)}">${esc(labels[category] || category)}</option>`).join("");
-    if (!services.length) showMessage("No airtime, data, electricity, or cable providers are available right now.", "warn");
+    await loadCatalog();
   } catch (error) {
-    $("loadingScreen").innerHTML = `<div class="empty">${firestoreErrorHtml(error, "GSUBZ services")}</div>`;
+    $("loadingScreen").innerHTML = `<div class="empty">${firestoreErrorHtml(error, "your MailMart profile")}</div>`;
   }
 });
+$("retryCatalog").addEventListener("click", () => { void loadCatalog(); });
 
 $("category").addEventListener("change", renderServices);
 $("service").addEventListener("change", configureService);
