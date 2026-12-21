@@ -88,6 +88,21 @@ test("public exact code lookup is allowed; code enumeration and private profile 
   await assertFails(sdk.getDoc(sdk.doc(database("outsider"), "referrals/buyer")));
 });
 
+test("VTU purchases are readable by their owner but only trusted Cloud Functions can write them", async () => {
+  await seed({
+    "vtuOrders/order-owner": { uid: "buyer", status: "completed", amount: 100 },
+    "vtuOrders/order-other": { uid: "seller", status: "completed", amount: 200 }
+  });
+  const buyerDb = database("buyer");
+  const adminDb = database(admin.uid);
+  assert.equal((await assertSucceeds(sdk.getDoc(sdk.doc(buyerDb, "vtuOrders/order-owner")))).exists(), true);
+  await assertFails(sdk.getDoc(sdk.doc(buyerDb, "vtuOrders/order-other")));
+  await assertSucceeds(sdk.getDoc(sdk.doc(adminDb, "vtuOrders/order-other")));
+  await assertFails(sdk.setDoc(sdk.doc(buyerDb, "vtuOrders/fake-order"), { uid: "buyer", amount: 1 }));
+  await assertFails(sdk.updateDoc(sdk.doc(buyerDb, "vtuOrders/order-owner"), { status: "refunded" }));
+  await assertFails(sdk.deleteDoc(sdk.doc(adminDb, "vtuOrders/order-other")));
+});
+
 test("all signed-in members can read announcements, but only an administrator can publish them", async () => {
   const adminDb = database(admin.uid);
   const memberDb = database("buyer");

@@ -10,6 +10,7 @@
 // control lives in firestore.rules, which is enforced on Google's servers.
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js";
 
 import {
   getAuth,
@@ -82,6 +83,8 @@ analyticsIsSupported()
 
 export {
   app,
+  getFunctions,
+  httpsCallable,
   initializeApp,
   getAuth,
   GoogleAuthProvider,
