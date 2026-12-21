@@ -1,7 +1,7 @@
 # MailMart
 
-Static MailMart frontend backed by Firebase Authentication and Cloud Firestore,
-with Firestore Security Rules and callable Cloud Functions for server-only integrations.
+Static MailMart frontend backed by Firebase Authentication, Cloud Firestore, and
+Firestore Security Rules.
 
 ## Firebase setup
 
@@ -94,49 +94,16 @@ via the Firebase Admin SDK. The app does not depend on it, but it is convenient
 if you add a backend later. It needs a service-account key, which must never be
 committed.
 
-## GSUBZ airtime and bill-payment integration
+### Looking up a user
 
-`vtu.html` sells airtime, data bundles, electricity payments and cable-TV
-subscriptions from the existing MailMart wallet. The frontend calls Firebase
-callable Cloud Functions; it never calls GSUBZ directly and never contains the
-GSUBZ API key. `functions/index.js` validates the live catalogue and prices,
-reserves the wallet amount in a Firestore transaction, submits the GSUBZ order
-with a stable request ID, and records completion/refunds in the transaction
-ledger. Ambiguous timeouts are checked with GSUBZ's transaction verification
-endpoint instead of blindly resubmitting a paid request. TV and electricity
-orders verify the decoder/meter number before checkout.
-
-Before enabling this in production:
-
-1. Confirm the GSUBZ account is approved for API use and has enough provider
-   balance. Obtain its API key from the GSUBZ dashboard. **Do not put the key in
-   Git, browser JavaScript, chat, or the public Firebase configuration.**
-2. Set the provider key as a Firebase Secret and deploy the backend/rules:
-
-   ```sh
-   firebase functions:secrets:set GSUBZ_API_KEY
-   firebase deploy --only functions,firestore:rules
-   ```
-
-   Paste the secret into the Firebase CLI prompt locally; don't pass it on a
-   command line. Functions require the Blaze plan and a billing-enabled Google
-   Cloud project. The `Deploy Firebase Functions` GitHub Actions workflow also
-   deploys changed backend code from `main` once the repository's
-   `FIREBASE_SERVICE_ACCOUNT` Actions secret is configured. The separate
-   Firestore workflow deploys the security rules.
-3. Publish `vtu.html`, `js/vtu-page.js`, `css/vtu.css`, and the updated
-   `js/firebase.js` to the static site. The frontend targets the Firebase
-   Functions `us-central1` region. If MailMart's project uses a different
-   region, change that in `js/vtu-page.js` before deploying.
-4. Run the verification steps below and first place test purchases with a
-   small value. Provider balance and MailMart wallet balance are separate:
-   MailMart customer wallet credits do not fund the GSUBZ provider account.
-
-The page charges the live GSUBZ public plan price, with a safeguard that the
-customer price is never below the live API price. No extra markup is added by
-the integration. Airtime and electricity amounts are flexible; data and cable
-plans are refreshed from the provider. Only airtime, data, electricity and
-cable categories are exposed (not other GSUBZ catalog products).
+**Admin → Users** (`admin-users.html`) lists every profile in `users/`. Search by
+name, email, phone, user ID or referral code, then open a user to see what they
+registered with, their seller verification (including the ID photo), referrals
+and full wallet ledger with receipts. The screen is read-only; money is still
+moved from **Wallet Admin**. Search runs in the browser over the whole `users`
+collection, which is fine for a modest member base but would need server-side
+search for a very large one. Passwords and sign-in history live in Firebase
+Authentication and are not readable from the browser.
 
 ## Marketplace
 
@@ -964,6 +931,8 @@ Google button on the register page no longer rewrites an existing profile
 | `css/light-theme.css` | Marketplace-inspired light palette across 20 non-storefront pages |
 | `subadmin-desk.html` | The mail desk: claim, verify, complete |
 | `admin-team.html` | Promote sub-admins, see who handled what |
+| `admin-users.html` | Every user's profile, registration details and transactions (read-only) |
+| `js/user-directory.js` | User search/sort and ledger totals behind `admin-users.html` |
 | `js/emaildesk.js` | Queue, atomic claim, presence, notifications |
 | `js/notifications.js` | Bell, device alerts, live order feed, policy watcher |
 | `js/notification-policy.js` | Event catalogue, admin policy merge, alert matching |
