@@ -1,4 +1,5 @@
 .vtu-wrap{max-width:1080px}
+#retryCatalog{margin:0 0 18px}
 .vtu-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.8fr);gap:18px;align-items:start;margin:20px 0}
 .vtu-card,.vtu-aside,.vtu-history-card{padding:22px}
 .vtu-card .section-heading{margin-bottom:20px}

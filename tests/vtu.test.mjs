@@ -73,5 +73,9 @@ test("GSUBZ calls are server-only and orders can only be written by Cloud Functi
   assert.match(rules, /match \/vtuOrders\/{orderId} \{\s*allow read:[\s\S]*?allow create, update, delete: if false;/);
   assert.match(html, /src="js\/vtu-page\.js"/);
   assert.match(frontend, /httpsCallable\(functions, name\)/);
-  assert.doesNotMatch(frontend, /api\.gsubz\.com|GSUBZ_API_KEY|Authorization/);
+  assert.match(frontend, /async function loadCatalog\(\)/);
+  assert.match(frontend, /showMessage\(catalogErrorMessage\(error\), "warn"\)/);
+  assert.match(html, /id="retryCatalog"/);
+  assert.doesNotMatch(frontend, /api\.gsubz\.com|Authorization/);
+  assert.doesNotMatch(frontend, /ap_[A-Za-z0-9]{24,}/, "the provider credential must not be embedded in frontend code");
 });
