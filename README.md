@@ -94,6 +94,17 @@ via the Firebase Admin SDK. The app does not depend on it, but it is convenient
 if you add a backend later. It needs a service-account key, which must never be
 committed.
 
+### Looking up a user
+
+**Admin → Users** (`admin-users.html`) lists every profile in `users/`. Search by
+name, email, phone, user ID or referral code, then open a user to see what they
+registered with, their seller verification (including the ID photo), referrals
+and full wallet ledger with receipts. The screen is read-only; money is still
+moved from **Wallet Admin**. Search runs in the browser over the whole `users`
+collection, which is fine for a modest member base but would need server-side
+search for a very large one. Passwords and sign-in history live in Firebase
+Authentication and are not readable from the browser.
+
 ## GSUBZ airtime and bill-payment integration
 
 `vtu.html` sells airtime, data bundles, electricity payments and cable-TV
@@ -964,6 +975,8 @@ Google button on the register page no longer rewrites an existing profile
 | `css/light-theme.css` | Marketplace-inspired light palette across 20 non-storefront pages |
 | `subadmin-desk.html` | The mail desk: claim, verify, complete |
 | `admin-team.html` | Promote sub-admins, see who handled what |
+| `admin-users.html` | Every user's profile, registration details and transactions (read-only) |
+| `js/user-directory.js` | User search/sort and ledger totals behind `admin-users.html` |
 | `js/emaildesk.js` | Queue, atomic claim, presence, notifications |
 | `js/notifications.js` | Bell, device alerts, live order feed, policy watcher |
 | `js/notification-policy.js` | Event catalogue, admin policy merge, alert matching |

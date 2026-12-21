@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Users | MailMart Admin</title>
+
+<meta name="theme-color" content="#edf5ff">
+
+<link rel="icon" type="image/jpeg" href="https://res.cloudinary.com/wfcrf1ps/image/upload/f_auto,q_auto,w_128/v1786979320/WhatsApp_Image_2026-08-16_at_11.41.57_PM.jpg">
+<link rel="shortcut icon" href="https://res.cloudinary.com/wfcrf1ps/image/upload/f_auto,q_auto,w_128/v1786979320/WhatsApp_Image_2026-08-16_at_11.41.57_PM.jpg">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="css/app.css">
+
+<style>
+[hidden]{display:none!important}
+.wrap{max-width:1240px}
+
+.au-layout{display:grid;grid-template-columns:minmax(290px,350px) minmax(0,1fr);gap:16px;align-items:start}
+
+/* ---------- user list ---------- */
+.au-list-card{
+    position:sticky;top:12px;max-height:calc(100vh - 24px);
+    display:flex;flex-direction:column;padding:16px;margin-bottom:0;
+}
+.au-list-card .field{margin-bottom:9px}
+.au-controls{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.au-controls select,.au-controls input{
+    width:100%;min-width:0;height:40px;padding:0 11px;border-radius:11px;
+    border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);
+    color:#fff;font-family:inherit;font-size:12px;font-weight:600;
+}
+.au-controls select option{background:#0b1524}
+.au-count{font-size:11px;margin:11px 0 7px;color:#8ba3bd}
+.au-count-row{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.au-list{flex:1;min-height:0;overflow-y:auto;display:grid;gap:5px;align-content:start}
+.au-user{
+    display:flex;gap:11px;align-items:center;width:100%;text-align:left;padding:10px;
+    border-radius:13px;border:1px solid transparent;background:transparent;
+    color:inherit;font-family:inherit;cursor:pointer;
+}
+.au-user:hover{background:rgba(0,150,255,.06)}
+.au-user.selected{border-color:rgba(0,150,255,.45);background:rgba(0,150,255,.10)}
+.au-user-body{flex:1;min-width:0;display:grid;gap:2px}
+.au-user-body b,.au-user-body .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.au-user-body b{font-size:13px}
+.au-user-body .meta{font-size:11px;color:#8ba3bd}
+.au-user-bal{font-size:11.5px;font-weight:800;white-space:nowrap}
+.au-more{display:block;margin:12px auto 0;flex-shrink:0}
+
+.au-avatar{
+    width:38px;height:38px;border-radius:50%;flex-shrink:0;object-fit:cover;
+    display:flex;align-items:center;justify-content:center;
+    background:rgba(0,150,255,.16);font-size:13px;font-weight:800;
+}
+.au-avatar.large{width:64px;height:64px;font-size:21px}
+
+/* ---------- profile ---------- */
+.au-back{display:none;margin-bottom:12px}
+.au-head{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.au-head .who{flex:1;min-width:180px}
+.au-head h2{font-size:19px;letter-spacing:-.4px;overflow-wrap:anywhere}
+.au-head .meta{font-size:12px;color:#8ba3bd;margin-top:4px;overflow-wrap:anywhere}
+.au-head .status{margin:7px 6px 0 0}
+
+.au-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px 20px;margin:14px 0}
+.au-grid .kv{min-width:0;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.07)}
+.au-grid .wide{grid-column:1/-1}
+.au-grid dt{font-size:10.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#8ba3bd;margin-bottom:5px}
+.au-grid dd{font-size:13px;font-weight:600;line-height:1.6;overflow-wrap:anywhere}
+.au-grid dd a{color:#6fe0ff}
+
+.au-id-photo{padding:0;border:0;background:transparent;cursor:zoom-in}
+.au-id-photo img{
+    display:block;max-width:220px;max-height:150px;border-radius:12px;
+    border:1px solid rgba(255,255,255,.16);
+}
+
+/* ---------- transactions ---------- */
+.au-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 14px}
+.au-summary .stat{padding:12px 13px}
+.au-summary .v{font-size:16px;overflow-wrap:anywhere}
+.au-ledger-controls{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr)}
+
+.tx{
+    display:flex;gap:14px;justify-content:space-between;align-items:flex-start;
+    padding:14px 0;border-bottom:1px solid rgba(255,255,255,.07);
+}
+.tx:last-child{border-bottom:0}
+.tx .body{flex:1;min-width:0}
+.tx b{font-size:13px;margin-right:7px}
+.tx .d{font-size:12px;margin-top:4px;overflow-wrap:anywhere}
+.tx .meta{font-size:11px;margin-top:3px;line-height:1.6;color:#8ba3bd;overflow-wrap:anywhere}
+.tx .a{font-size:14.5px;font-weight:900;letter-spacing:-.3px;white-space:nowrap}
+.tx .a.credit{color:#69edb8}
+.tx .a.debit{color:#ff9aa9}
+.tx .btn{margin-top:9px}
+
+#imageModal{cursor:zoom-out}
+#imageModal img{max-width:100%;max-height:88vh;border-radius:12px}
+
+@media(max-width:900px){
+    .au-layout{grid-template-columns:minmax(0,1fr)}
+    .au-list-card{position:static;max-height:none}
+    .au-list{overflow:visible}
+    .au-back{display:inline-block}
+    /* one pane at a time on a phone: the list, or the chosen profile */
+    #app.has-selection .au-list-card,#app.has-selection .stat-row{display:none}
+    #app:not(.has-selection) .au-detail{display:none}
+}
+@media(max-width:560px){
+    .au-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .au-ledger-controls{grid-template-columns:1fr 1fr}
+    .au-ledger-controls input{grid-column:1/-1}
+}
+</style>
+    <link rel="stylesheet" href="css/light-theme.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/mailmart-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MailMart">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="css/pwa.css">
+  <script type="module" blocking="render" src="js/theme.js"></script>
+  <script type="module" src="js/pwa.js"></script>
+</head>
+
+<body class="mm-light-theme">
+
+<div id="loadingScreen">
+    <div class="spinner"></div>
+    <p>Checking administrator access…</p>
+</div>
+
+<main class="wrap" id="app" hidden>
+
+    <header class="topbar">
+        <div class="brand"><span class="dot">M</span> Users</div>
+        <nav class="actions" aria-label="Administration">
+            <a class="back-link" href="admin.html">Sales Review</a>
+            <a class="back-link" href="admin-wallet.html">Wallet Admin</a>
+            <a class="back-link" href="admin-marketplace.html">Marketplace Admin</a>
+            <a class="back-link" href="admin-referrals.html">Referral Admin</a>
+            <a class="back-link" href="admin-services.html">Service Admin</a>
+            <a class="back-link" href="admin-team.html">Desk Team</a>
+            <a class="back-link" href="admin-notifications.html">Notifications</a>
+            <button class="back-link" id="logoutBtn" type="button">Log out</button>
+        </nav>
+    </header>
+
+    <div class="stat-row">
+        <div class="stat"><div class="k">Registered users</div><div class="v cyan" id="statUsers">—</div></div>
+        <div class="stat"><div class="k">Joined in last 7 days</div><div class="v green" id="statNew">—</div></div>
+        <div class="stat"><div class="k">Approved sellers</div><div class="v" id="statSellers">—</div></div>
+        <div class="stat"><div class="k">Held in wallets</div><div class="v amber" id="statBalances">—</div></div>
+    </div>
+
+    <div class="au-layout">
+
+        <section class="card au-list-card" aria-label="All users">
+            <div class="field">
+                <input type="search" id="userSearch" placeholder="Search name, email, phone or ID…" aria-label="Search users" autocomplete="off">
+            </div>
+            <div class="au-controls">
+                <select id="userFilter" aria-label="Show">
+                    <option value="all">All users</option>
+                    <option value="seller">Sellers</option>
+                    <option value="subadmin">Sub-admins</option>
+                    <option value="admin">Admins</option>
+                    <option value="funded">With wallet balance</option>
+                </select>
+                <select id="userSort" aria-label="Sort by">
+                    <option value="newest">Newest first</option>
+                    <option value="oldest">Oldest first</option>
+                    <option value="name">Name A–Z</option>
+                    <option value="balance">Highest balance</option>
+                </select>
+            </div>
+            <p class="meta au-count" id="userCount" role="status">Loading users…</p>
+            <div class="au-list" id="userList"></div>
+            <button class="btn small ghost au-more" id="moreUsers" type="button" hidden>Show more users</button>
+        </section>
+
+        <div class="au-detail">
+            <div class="card" id="noSelection">
+                <div class="empty">
+                    <div class="big">Select a user</div>
+                    <p>Their profile, registration details and transactions appear here.</p>
+                </div>
+            </div>
+
+            <div id="detail" hidden>
+                <button class="back-link au-back" id="backToList" type="button">← All users</button>
+
+                <section class="card" id="profileHead" aria-live="polite"></section>
+
+                <section class="card" id="regCard">
+                    <h3>Registration details</h3>
+                    <dl class="au-grid" id="regDetails"></dl>
+                    <p class="hint">Passwords are held by Firebase Authentication and cannot be viewed by anyone.</p>
+                </section>
+
+                <section class="card">
+                    <h3>Seller verification</h3>
+                    <div id="kycDetails"></div>
+                </section>
+
+                <section class="card">
+                    <h3>Transactions</h3>
+                    <div class="au-summary" id="ledgerSummary"></div>
+                    <div class="au-controls au-ledger-controls">
+                        <input type="search" id="txSearch" placeholder="Search reference, bank or ID…" aria-label="Search transactions" autocomplete="off">
+                        <select id="txType" aria-label="Filter by type"><option value="">All types</option></select>
+                        <select id="txStatus" aria-label="Filter by status"><option value="">All statuses</option></select>
+                    </div>
+                    <div class="au-count-row">
+                        <p class="meta au-count" id="txCount" role="status"></p>
+                        <button class="btn small ghost" id="exportTx" type="button" hidden>Export CSV</button>
+                    </div>
+                    <div id="txList"></div>
+                    <button class="btn small ghost au-more" id="moreTx" type="button" hidden>Show more transactions</button>
+                </section>
+            </div>
+        </div>
+
+    </div>
+
+</main>
+
+<div class="modal" id="imageModal" role="dialog" aria-modal="true" aria-label="Image preview" tabindex="-1">
+    <img id="imageModalImg" alt="">
+</div>
+
+<script type="module" src="js/admin-users-page.js"></script>
+  <script type="module" src="js/notifications-shell.js"></script>
+</body>
+</html>

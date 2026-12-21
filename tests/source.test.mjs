@@ -32,7 +32,7 @@ test("all browser modules and inline module scripts parse, and relative imports 
 });
 
 test("new page scripts have real DOM targets and local entry points", async () => {
-  for (const basename of ["referrals", "admin-referrals", "services", "admin-services"]) {
+  for (const basename of ["referrals", "admin-referrals", "services", "admin-services", "admin-users"]) {
     const html = await fs.readFile(path.join(root, basename + ".html"), "utf8");
     const js = await fs.readFile(path.join(root, "js", basename + "-page.js"), "utf8");
     const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
