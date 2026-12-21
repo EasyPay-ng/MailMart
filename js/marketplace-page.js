@@ -165,7 +165,7 @@ function buildCategories() {
   $("categoryRow").innerHTML = categories.map((category) => {
     const value = category === "All products" ? "" : category;
     return `<button class="category-chip${activeCategory === value ? " active" : ""}" type="button" data-category="${esc(value)}"><span class="emoji">${category === "All products" ? "✨" : (ICONS[category] || "✦")}</span>${esc(category)}</button>`;
-  }).join("") + '<a class="category-chip" href="services.html"><span class="emoji">⚡</span>VTU & digital services</a>';
+  }).join("") + '<a class="category-chip" href="services.html"><span class="emoji">⚡</span>Digital services</a>';
 }
 
 function bindPage() {

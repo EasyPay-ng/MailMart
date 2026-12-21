@@ -1,9 +1,4 @@
 {
-  "functions": {
-    "source": "functions",
-    "runtime": "nodejs20",
-    "ignore": ["node_modules", ".git", "firebase-debug.log", "firebase-debug.*.log", "*.local"]
-  },
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
@@ -15,7 +10,6 @@
       "firestore.rules",
       "firestore.indexes.json",
       "README.md",
-      "functions/**",
       "scripts/**",
       "**/.*",
       "**/node_modules/**",
