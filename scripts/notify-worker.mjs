@@ -1,31 +1,28 @@
 // Scheduled notification sender.
 //
-// Run by .github/workflows/notify-cron.yml every five minutes. It uses the
-// Firebase Admin SDK to read Firestore and queue server-side email/phone
-// alerts, because a static site cannot notice changes while nobody has a tab open.
+// Run by .github/workflows/notify-cron.yml on a schedule. It uses the Firebase
+// Admin SDK to read Firestore and send server-side email and Web Push alerts,
+// because a static site cannot notice changes while nobody has a tab open.
 //
 // What it does, in order:
-//   1. Reads settings/notifications — the administrator's channel, audience
-//      and event policy.
-//   2. Finds recently changed records and recent all-member announcements.
-//   3. Folds them through js/notification-policy.js, the same pure module the
+//   1. Publishes the VAPID public key to settings/webPush for browsers.
+//   2. Reads settings/notifications — the administrator's policy.
+//   3. Finds records changed since the last complete run (at most 24 hours)
+//      and recent all-member announcements.
+//   4. Folds them through js/notification-policy.js, the same pure module the
 //      in-app bell uses, so the channels agree about what happened.
-//   4. Resolves registered account emails and opted-in ntfy subscriptions.
-//   5. Groups each person's pending alerts into one email and/or phone alert
-//      (unless the administrator disabled digests).
-//   6. Queues email in `mail` for Firebase Trigger Email, publishes optional
-//      ntfy alerts, and records each channel separately in notifyLog.
-//
-// Firebase credentials stay in GitHub Secrets. This worker never sends them
-// to the browser. Email delivery also requires the Firebase Trigger Email
-// extension and its SMTP configuration; see README.md → Notifications.
+//   5. Groups each person's pending alerts (unless digests are disabled).
+//   6. Queues email in `mail` for Firebase Trigger Email, sends Web Push to
+//      each registered device, and records each channel in notifyLog.
 //
 // Environment:
 //   FIREBASE_SERVICE_ACCOUNT   service-account JSON (required unless
 //                              GOOGLE_APPLICATION_CREDENTIALS is set)
-//   LOOKBACK_MINUTES           how far back to scan changed records (default 20)
-//   NTFY_BASE                  server to publish to (default https://ntfy.sh)
-//   MAX_SENDS_PER_RUN          phone-message safety cap (default 25)
+//   VAPID_PUBLIC_KEY           Web Push key pair; push is skipped without both
+//   VAPID_PRIVATE_KEY
+//   VAPID_SUBJECT              https: or mailto: contact for push services
+//   LOOKBACK_MINUTES           minimum scan window (default 20)
+//   MAX_PUSHES_PER_RUN         push-message safety cap (default 500)
 //   MAX_EMAILS_PER_RUN         queued-email safety cap (default 250)
 //   MAILMART_DASHBOARD_URL     HTTPS dashboard link in emails (optional)
 //   DRY_RUN=1                  log notifications instead of sending/queueing
@@ -46,6 +43,7 @@ import {
   normalizeEmailAddress,
   notificationMailDocumentId
 } from "./notification-email.mjs";
+import { pushPayload, sendToDevices, scanStart } from "./web-push-sender.mjs";
 
 function positiveInteger(value, fallback, minimum = 1) {
   const parsed = Number(value);
@@ -54,14 +52,16 @@ function positiveInteger(value, fallback, minimum = 1) {
 
 const LOOKBACK_MINUTES = positiveInteger(process.env.LOOKBACK_MINUTES || 20, 20, 5);
 const BROADCAST_LOOKBACK_HOURS = 24;
-const NTFY_BASE = String(process.env.NTFY_BASE || "https://ntfy.sh").replace(/\/+$/, "");
-const MAX_PHONE_SENDS = positiveInteger(process.env.MAX_SENDS_PER_RUN || 25, 25);
+const VAPID_PUBLIC_KEY = String(process.env.VAPID_PUBLIC_KEY || "").trim();
+const VAPID_PRIVATE_KEY = String(process.env.VAPID_PRIVATE_KEY || "").trim();
+const VAPID_SUBJECT = String(process.env.VAPID_SUBJECT || "https://easypay-ng.github.io/MailMart/");
+const MAX_PUSHES = positiveInteger(process.env.MAX_PUSHES_PER_RUN || 500, 500);
+const SCAN_LIMIT = 300;
+const MAX_DEVICES_PER_USER = 10;
 const MAX_EMAILS = positiveInteger(process.env.MAX_EMAILS_PER_RUN || 250, 250);
 const MAX_KEYS_PER_MESSAGE = 400; // 400 log writes + the mail document stays below Firestore's 500-write limit.
 const DASHBOARD_URL = String(process.env.MAILMART_DASHBOARD_URL || DEFAULT_MAILMART_DASHBOARD_URL);
 const DRY_RUN = /^(1|true|yes)$/i.test(String(process.env.DRY_RUN || ""));
-/** ntfy.sh accepts a burst of 60 requests then one every 5 seconds. */
-const PHONE_PAUSE_MS = 250;
 const USER_PAGE_SIZE = 500;
 const READ_CHUNK_SIZE = 250;
 
@@ -85,17 +85,20 @@ function credential() {
   return null;
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function changedSince(db, collectionName, since) {
+// `scan` collects what stops the cursor advancing past unprocessed records.
+async function changedSince(db, collectionName, since, scan) {
   try {
     const snap = await db.collection(collectionName)
       .where("updatedAt", ">", since)
-      .limit(300)
+      .limit(SCAN_LIMIT)
       .get();
-    return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    const rows = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    // Results are oldest first, so a full page means newer ones remain.
+    if (rows.length === SCAN_LIMIT) scan.resumeAt.push(timestampMs(rows.at(-1).updatedAt));
+    return rows;
   } catch (error) {
     console.warn(`Could not scan ${collectionName}:`, error.message);
+    scan.failed = true;
     return [];
   }
 }
@@ -148,20 +151,21 @@ async function fillProfiles(db, cache, uids) {
   }
 }
 
-async function fillSubscriptions(db, cache, uids) {
-  const missing = [...new Set(uids)].filter((uid) => !cache.has(uid));
-  const docs = await readDocuments(db, missing.map((uid) => `pushSubscriptions/${uid}`));
-  for (const uid of missing) {
-    const snapshot = docs.get(`pushSubscriptions/${uid}`);
-    cache.set(uid, snapshot?.exists ? { id: snapshot.id, ...snapshot.data() } : null);
-  }
+async function userDevices(db, uid) {
+  const snap = await db.collection(`pushSubscriptions/${uid}/devices`).limit(MAX_DEVICES_PER_USER).get();
+  return snap.docs.map((doc) => ({ ref: doc.ref, ...doc.data() }));
+}
+
+/** Every account with a registered device, for announcements. */
+async function pushUids(db) {
+  const snap = await db.collectionGroup("devices").get();
+  return new Set(snap.docs
+    .filter((doc) => doc.ref.parent.parent?.parent.id === "pushSubscriptions")
+    .map((doc) => doc.ref.parent.parent.id));
 }
 
 function notificationLogPath(key, uid, channel) {
-  // Keep the original phone-log path so existing ntfy deliveries remain
-  // de-duplicated after this worker grows a second channel.
-  const suffix = channel === "email" ? "::email" : "";
-  return `notifyLog/${key}::${uid}${suffix}`;
+  return `notifyLog/${key}::${uid}::${channel}`;
 }
 
 function broadcastEmailCompletionPath(broadcastId) {
@@ -294,27 +298,6 @@ async function queueEmail(db, uid, email, message) {
   }
 }
 
-/** One ntfy publish. Returns true when the server accepted it. */
-async function publish(subscription, message) {
-  const base = String(subscription.ntfyBase || NTFY_BASE).replace(/\/+$/, "");
-  const response = await fetch(base, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      topic: subscription.topic,
-      title: message.title,
-      message: message.message,
-      tags: ["bell"],
-      priority: 3
-    })
-  });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`ntfy answered ${response.status}${detail ? ": " + detail.slice(0, 200) : ""}`);
-  }
-  return true;
-}
-
 async function main() {
   const config = credential();
   if (!config) {
@@ -325,28 +308,53 @@ async function main() {
   initializeApp({ credential: config });
   const db = getFirestore();
 
+  let send = null;
+  if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+    // A bad key must not take email down with it.
+    try {
+      const { default: webpush } = await import("web-push");
+      webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+      send = webpush.sendNotification.bind(webpush);
+      if (!DRY_RUN) await db.doc("settings/webPush").set({ publicKey: VAPID_PUBLIC_KEY });
+    } catch (error) {
+      console.log(`::error::Web Push is misconfigured: ${error.message}`);
+      process.exitCode = 1;
+    }
+  } else {
+    console.log("::warning::VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY secrets are not set; push alerts were not sent.");
+  }
+
   const policyDoc = await db.doc("settings/notifications").get();
   const policy = resolvePolicy(policyDoc.exists ? policyDoc.data() : null);
   const emailEnabled = policy.channels.email !== false;
-  const phoneEnabled = policy.channels.phone !== false;
-  if (!emailEnabled && !phoneEnabled) {
-    console.log("Email and phone delivery are switched off in settings/notifications. Nothing to do.");
+  const pushEnabled = Boolean(send) && policy.channels.push !== false;
+  if (!emailEnabled && !pushEnabled) {
+    console.log("Email and push delivery are both off or unconfigured. Nothing to do.");
     return;
   }
 
-  const sinceMs = Date.now() - LOOKBACK_MINUTES * 60 * 1000;
+  const startedAt = Date.now();
+  const cursorRef = db.doc("notifyState/cursor");
+  const cursor = await cursorRef.get();
+  const lookbackMs = LOOKBACK_MINUTES * 60 * 1000;
+  const sinceMs = scanStart({
+    now: startedAt,
+    lookbackMs,
+    lastRunMs: cursor.exists ? timestampMs(cursor.data().lastRunAt) : 0
+  });
+  const scan = { failed: false, resumeAt: [] };
   const since = Timestamp.fromMillis(sinceMs);
   const broadcastLookbackMs = emailEnabled
     ? BROADCAST_LOOKBACK_HOURS * 60 * 60 * 1000
-    : LOOKBACK_MINUTES * 60 * 1000;
+    : startedAt - sinceMs;
   const broadcastSinceMs = Date.now() - broadcastLookbackMs;
 
   const [orders, transactions, socialRequests, rentals, kyc, admins, announcementsDoc] = await Promise.all([
-    changedSince(db, "orders", since),
-    changedSince(db, "transactions", since),
-    changedSince(db, "socialRequests", since),
-    changedSince(db, "rentals", since),
-    changedSince(db, "kyc", since),
+    changedSince(db, "orders", since, scan),
+    changedSince(db, "transactions", since, scan),
+    changedSince(db, "socialRequests", since, scan),
+    changedSince(db, "rentals", since, scan),
+    changedSince(db, "kyc", since, scan),
     adminUids(db),
     db.doc("settings/announcements").get()
   ]);
@@ -367,36 +375,25 @@ async function main() {
       }
     }
   }
-  const phoneBroadcasts = phoneEnabled
+  const pushBroadcasts = pushEnabled
     ? broadcasts.filter((item) => timestampMs(item?.createdAt) >= sinceMs)
     : [];
   const activeBroadcastsById = new Map(
-    [...emailBroadcasts, ...phoneBroadcasts].map((item) => [item.id, item])
+    [...emailBroadcasts, ...pushBroadcasts].map((item) => [item.id, item])
   );
   const activeBroadcasts = [...activeBroadcastsById.values()];
 
   // For all-member announcements, build the recipient set from every account
-  // email and every enabled phone subscription. Completion markers keep a
-  // delivered announcement from rescanning the whole user collection for the
-  // rest of the 24-hour retry window.
+  // email and every registered device. Completion markers keep a delivered
+  // announcement from rescanning the whole user collection for the rest of the
+  // 24-hour retry window.
   const profiles = new Map();
-  const subscriptions = new Map();
   if (emailBroadcasts.length) {
     for (const [uid, profile] of await allUserProfiles(db)) profiles.set(uid, profile);
   }
-  if (phoneBroadcasts.length) {
-    try {
-      const snapshot = await db.collection("pushSubscriptions").where("enabled", "==", true).get();
-      for (const doc of snapshot.docs) {
-        const subscription = { id: doc.id, ...doc.data() };
-        if (subscription.topic) subscriptions.set(doc.id, subscription);
-      }
-    } catch (error) {
-      console.warn("Could not read phone-alert subscribers for announcements:", error.message);
-    }
-  }
+  const subscribers = pushBroadcasts.length ? await pushUids(db) : new Set();
 
-  const broadcastUids = [...new Set([...profiles.keys(), ...subscriptions.keys()])];
+  const broadcastUids = [...new Set([...profiles.keys(), ...subscribers])];
   const alerts = collectAlerts({
     orders,
     transactions,
@@ -417,7 +414,7 @@ async function main() {
 
   // One pair per alert/person, even if an upstream recipient list contains a
   // duplicate UID. Channel logs are separate so enabling email never suppresses
-  // a phone alert that has not yet been sent (or vice versa).
+  // a push alert that has not yet been sent (or vice versa).
   const pairsByKey = new Map();
   for (const alert of alerts) {
     for (const uid of alert.recipientUids) {
@@ -428,34 +425,29 @@ async function main() {
   const pairs = [...pairsByKey.values()];
   const emailPairs = emailEnabled ? pairs.filter(({ alert }) =>
     alert.kind !== "broadcast" || !completedEmailBroadcastIds.has(alert.recordId)) : [];
-  // Preserve the original phone look-back and opt-in behavior even when email
-  // retries an announcement for up to 24 hours.
-  const phonePairs = phoneEnabled ? pairs.filter(({ alert, uid }) =>
-    alert.kind !== "broadcast" || (alert.at >= sinceMs && subscriptions.has(uid))) : [];
+  // Push keeps the scan window even when email retries an announcement for up
+  // to 24 hours.
+  const pushPairs = pushEnabled ? pairs.filter(({ alert, uid }) =>
+    alert.kind !== "broadcast" || (alert.at >= sinceMs && subscribers.has(uid))) : [];
 
   const emailLogDocuments = emailPairs.length
     ? await readDocuments(db, emailPairs.map(({ alert, uid }) => notificationLogPath(alert.key, uid, "email")))
     : new Map();
-  const phoneLogDocuments = phonePairs.length
-    ? await readDocuments(db, phonePairs.map(({ alert, uid }) => notificationLogPath(alert.key, uid, "phone")))
+  const pushLogDocuments = pushPairs.length
+    ? await readDocuments(db, pushPairs.map(({ alert, uid }) => notificationLogPath(alert.key, uid, "push")))
     : new Map();
 
-  const emailNeedsProfile = emailPairs.filter(({ alert, uid }) =>
-    !emailLogDocuments.get(notificationLogPath(alert.key, uid, "email"))?.exists);
-  const phoneNeedsSubscription = phonePairs.filter(({ alert, uid }) =>
-    !phoneLogDocuments.get(notificationLogPath(alert.key, uid, "phone"))?.exists);
-
-  await Promise.all([
-    emailEnabled ? fillProfiles(db, profiles, emailNeedsProfile.map(({ uid }) => uid)) : Promise.resolve(),
-    phoneEnabled ? fillSubscriptions(db, subscriptions, phoneNeedsSubscription.map(({ uid }) => uid)) : Promise.resolve()
-  ]);
+  if (emailEnabled) {
+    await fillProfiles(db, profiles, emailPairs.filter(({ alert, uid }) =>
+      !emailLogDocuments.get(notificationLogPath(alert.key, uid, "email"))?.exists).map(({ uid }) => uid));
+  }
 
   const pendingEmail = new Map();
   const processedEmailPairs = new Set();
   const missingEmailPairs = [];
-  const pendingPhone = new Map();
+  const pendingPush = new Map();
   let emailSkipped = 0;
-  let phoneSkipped = 0;
+  let pushSkipped = 0;
 
   for (const { alert, uid } of emailPairs) {
     const pairKey = recipientPairKey(alert.key, uid);
@@ -483,13 +475,10 @@ async function main() {
     for (const { alert, uid } of missingEmailPairs) processedEmailPairs.add(recipientPairKey(alert.key, uid));
   }
 
-  for (const { alert, uid } of phonePairs) {
-    const logPath = notificationLogPath(alert.key, uid, "phone");
-    if (phoneLogDocuments.get(logPath)?.exists) { phoneSkipped += 1; continue; }
-    const subscription = subscriptions.get(uid);
-    if (!subscription || subscription.enabled !== true || !subscription.topic) { phoneSkipped += 1; continue; }
-    if (!pendingPhone.has(uid)) pendingPhone.set(uid, { subscription, alerts: [] });
-    pendingPhone.get(uid).alerts.push(alert);
+  for (const { alert, uid } of pushPairs) {
+    if (pushLogDocuments.get(notificationLogPath(alert.key, uid, "push"))?.exists) { pushSkipped += 1; continue; }
+    if (!pendingPush.has(uid)) pendingPush.set(uid, []);
+    pendingPush.get(uid).push(alert);
   }
 
   const combine = policy.channels.digest !== false;
@@ -546,45 +535,67 @@ async function main() {
     }
   }
 
-  let phoneAttempted = 0;
-  let phoneSent = 0;
-  let phoneFailed = 0;
+  let pushAttempted = 0;
+  let pushSent = 0;
+  let pushFailed = 0;
+  let pushDeferred = false;
 
-  for (const [uid, { subscription, alerts: list }] of pendingPhone) {
-    const messages = makeMessages(list, combine);
-    for (const message of messages) {
-      if (phoneAttempted >= MAX_PHONE_SENDS) {
-        console.log(`Reached MAX_SENDS_PER_RUN (${MAX_PHONE_SENDS}); remaining phone alerts stay unlogged for a later run.`);
+  for (const [uid, list] of pendingPush) {
+    let devices;
+    try {
+      devices = await userDevices(db, uid);
+    } catch (error) {
+      pushFailed += 1;
+      console.warn(`could not read devices → ${uid}: ${error.message}`);
+      continue;
+    }
+    for (const message of makeMessages(list, combine)) {
+      if (!devices.length) { pushSkipped += 1; continue; }
+      if (pushAttempted >= MAX_PUSHES) {
+        pushDeferred = true;
         break;
       }
-      phoneAttempted += 1;
+      pushAttempted += 1;
 
       if (DRY_RUN) {
-        console.log(`[dry run] phone → ${uid} ← ${message.title}\n${message.message}`);
-        phoneSent += 1;
+        console.log(`[dry run] push → ${uid} ← ${message.title}\n${message.message}`);
+        pushSent += 1;
         continue;
       }
 
       try {
-        await publish(subscription, message);
-        await writeNotificationLogs(db, uid, message.keys, message, "phone");
-        phoneSent += 1;
-        console.log(`sent ${message.count > 1 ? message.count + " alerts as one digest" : "1 alert"} → ${uid}`);
+        const result = await sendToDevices(send, devices, pushPayload(message));
+        await Promise.all(result.gone.map((device) => device.ref.delete()));
+        devices = devices.filter((device) => !result.gone.includes(device));
+        for (const detail of result.errors) console.warn(`push failed → ${uid}: ${detail}`);
+        if (result.delivered) {
+          // Logged once any device has it, so the others are not alerted twice.
+          await writeNotificationLogs(db, uid, message.keys, message, "push");
+          pushSent += 1;
+        } else if (result.errors.length) {
+          pushFailed += 1;
+        } else {
+          pushSkipped += 1;
+        }
       } catch (error) {
-        phoneFailed += 1;
-        console.warn(`phone alert failed → ${uid}: ${error.message}`);
+        pushFailed += 1;
+        console.warn(`push failed → ${uid}: ${error.message}`);
       }
-
-      await sleep(PHONE_PAUSE_MS);
     }
-    if (phoneAttempted >= MAX_PHONE_SENDS) break;
+    if (pushDeferred) break;
+  }
+
+  // Move the cursor only past work that is finished; anything else is scanned
+  // again next run, and notifyLog stops repeats.
+  if (!DRY_RUN && !scan.failed && !emailFailed && !emailDeferred && !pushFailed && !pushDeferred) {
+    await cursorRef.set({ lastRunAt: Timestamp.fromMillis(Math.min(startedAt, ...scan.resumeAt)) });
   }
 
   console.log(`Email notifications: ${DRY_RUN ? "would queue" : "queued"} ${emailQueued} message(s), ` +
     `${emailSkipped} skipped, ${emailFailed} failed${emailDeferred ? `, ${emailDeferred} deferred by the per-run cap` : ""}.`);
-  console.log(`Phone alerts: ${DRY_RUN ? "would send" : "sent"} ${phoneSent} message(s), ` +
-    `${phoneSkipped} skipped, ${phoneFailed} failed.`);
-  if (emailFailed || phoneFailed) process.exitCode = 1;
+  console.log(`Push alerts: ${DRY_RUN ? "would send" : "sent"} ${pushSent} message(s), ` +
+    `${pushSkipped} skipped, ${pushFailed} failed${pushDeferred ? ", rest deferred by the per-run cap" : ""}.`);
+  if (emailFailed || pushFailed) process.exitCode = 1;
 }
 
 main().catch((error) => {

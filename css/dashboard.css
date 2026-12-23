@@ -389,7 +389,7 @@ body.dashboard-body .msg { color: var(--dash-muted); }
 body.dashboard-body .dashboard-bottom-nav { display: none; }
 body.dashboard-body :is(.icon-btn,.deposit-btn,.dashboard-quick-action,.dashboard-banner-arrow,.dashboard-promo-arrow,.wallet-fund-link,.bottom-link):focus-visible { outline: 3px solid rgba(31,137,231,.42); outline-offset: 2px; }
 body.dashboard-body .sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0,0,0,0) !important; white-space: nowrap !important; border: 0 !important; }
-body.dashboard-body #profile,body.dashboard-body #settings,body.dashboard-body #phone-alerts { scroll-margin-top: 88px; }
+body.dashboard-body #profile,body.dashboard-body #settings,body.dashboard-body #push-alerts { scroll-margin-top: 88px; }
 
 /* Calm entrance and interaction motion; every animation has a reduced-motion fallback. */
 body.dashboard-body .main > .topbar,

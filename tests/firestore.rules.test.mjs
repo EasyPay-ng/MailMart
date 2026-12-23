@@ -463,3 +463,16 @@ test("a profile-authorized administrator without an email claim records their UI
     lifetimeRatePercent: 5, reviewedBy: "impersonated", reviewedAt: now(), updatedAt: now()
   }));
 });
+
+test("push subscriptions are private to their owner and must be well formed", async () => {
+  const id = "a".repeat(64);
+  const ref = (uid) => sdk.doc(database(uid), "pushSubscriptions", "buyer", "devices", id);
+  const good = () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/abc", p256dh: "p".repeat(87), auth: "a".repeat(22), updatedAt: now() });
+  await assertFails(sdk.setDoc(ref("seller"), good()));
+  await assertFails(sdk.setDoc(ref("buyer"), { ...good(), endpoint: "http://insecure.test" }));
+  await assertFails(sdk.setDoc(ref("buyer"), { ...good(), extra: true }));
+  await assertSucceeds(sdk.setDoc(ref("buyer"), good()));
+  await assertFails(sdk.getDoc(ref("seller")));
+  await assertFails(sdk.getDoc(ref(admin.uid)));
+  await assertSucceeds(sdk.deleteDoc(ref("buyer")));
+});

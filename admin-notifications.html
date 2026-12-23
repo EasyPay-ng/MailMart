@@ -77,23 +77,23 @@
     <h3>What MailMart notifies people about</h3>
     <p class="hint">
       Each switch below turns one event on or off for everyone. The two text boxes
-      are the wording that appears in the bell, email and optional phone alert.
+      are the wording that appears in the bell, email and push alert.
       Changes you make here take effect only after you save.
     </p>
     <p class="chrome-note">
       The bell is live while a MailMart page is open. The scheduled sender in
       <code>.github/workflows/notify-cron.yml</code> applies these same settings
-      every five minutes, queues email through Firebase Trigger Email, and can
-      publish to ntfy for opted-in phones. Email requires the extension and SMTP
+      on a schedule, queues email through Firebase Trigger Email, and sends
+      Web Push to opted-in devices. Email requires the extension and SMTP
       credentials to be configured first; otherwise queue rows do not reach inboxes.
-      Treat scheduled email and phone alerts as “within a few minutes”, not instant.
+      Scheduled email and push are not instant: GitHub can delay runs by hours.
       See “Notifications” in the README.
     </p>
   </section>
 
   <section class="card" aria-labelledby="broadcastTitleHeading">
     <h3 id="broadcastTitleHeading">Send an announcement</h3>
-    <p class="hint">Broadcast a MailMart update to every member. It appears in the in-app feed when enabled; email is queued to registered account addresses when the email channel is on, and opted-in phones may receive it on the next scheduled run. Email delivery requires Firebase Trigger Email and SMTP to be configured.</p>
+    <p class="hint">Broadcast a MailMart update to every member. It appears in the in-app feed when enabled; email is queued to registered account addresses when the email channel is on, and opted-in devices receive it on the next scheduled run. Email delivery requires Firebase Trigger Email and SMTP to be configured.</p>
     <form id="broadcastForm" class="broadcast-form">
       <div class="field">
         <label for="broadcastTitle">Announcement title</label>
@@ -123,10 +123,10 @@
         <span><b>Chime</b><span>Play a short two-tone sound with a new alert.</span></span></label>
       <label class="channel"><input type="checkbox" id="channelEmail">
         <span><b>Email notifications</b><span>Queue alerts to each member’s registered MailMart email, even when they are away. Defaults on for a missing policy; requires Firebase Trigger Email and working SMTP credentials. Turn it off until delivery is configured.</span></span></label>
-      <label class="channel"><input type="checkbox" id="channelPhone">
-        <span><b>Phone alerts (ntfy)</b><span>Optional alerts through the ntfy app. Members must opt in under Dashboard → Phone alerts; delivery depends on ntfy and the scheduled sender.</span></span></label>
+      <label class="channel"><input type="checkbox" id="channelPush">
+        <span><b>Push alerts</b><span>Sent to phones and computers even when MailMart is closed. Members turn it on per device under Dashboard → Push alerts.</span></span></label>
       <label class="channel"><input type="checkbox" id="channelDigest">
-        <span><b>One message per person</b><span>Combine everything that happened to one account into one email and one phone alert per run. A lone update keeps its wording; multiple updates arrive as a short digest.</span></span></label>
+        <span><b>One message per person</b><span>Combine everything that happened to one account into one email and one push alert per run. A lone update keeps its wording; multiple updates arrive as a short digest.</span></span></label>
     </div>
   </section>
 

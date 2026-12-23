@@ -3,6 +3,7 @@
 import { auth, onAuthStateChanged } from "./firebase.js";
 import { adminStatus } from "./admin.js";
 import { mountNotificationBell } from "./notifications.js";
+import { releasePush } from "./push.js";
 
 let activeUid = "";
 let pendingUid = "";
@@ -16,6 +17,7 @@ onAuthStateChanged(auth, async (user) => {
     pendingUid = "";
     controller?.stop();
     controller = null;
+    releasePush();
     return;
   }
   if (user.uid === activeUid || user.uid === pendingUid) return;

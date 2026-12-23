@@ -12,9 +12,7 @@ import {
   DIGEST_LIMITS,
   recipientUidsFor,
   notificationKey,
-  topicForUid,
-  phoneAlertLink,
-  phoneAlertDeepLink,
+  isAllowedPushEndpoint,
   isAppleMobile,
   unreadItems,
   renderTemplate,
@@ -77,7 +75,7 @@ test("every catalogue event is valid and defaults are usable", () => {
     assert.deepEqual(policy.events[event.id], { enabled: true, title: event.title, body: event.body });
   }
   assert.deepEqual(policy.channels, {
-    inApp: true, browser: true, sound: true, email: true, phone: true, digest: true
+    inApp: true, browser: true, sound: true, email: true, push: true, digest: true
   });
   assert.deepEqual(policy.audiences, { buyer: true, seller: true, account: true, admin: true });
 });
@@ -325,13 +323,21 @@ test("admin broadcasts fan out to the requested members as persistent in-app ite
   assert.equal(collectAlerts({ broadcasts: [{ ...broadcasts[0], body: "" }], broadcastUids: ["member-a"] }).length, 0);
 });
 
-test("phone topics are unguessable enough and reject nonsense ids", () => {
-  const topic = topicForUid("AbCdEfGh12345678xyz");
-  assert.match(topic, /^mailmart-[a-z0-9]{8,20}$/);
-  assert.notEqual(topicForUid("uid-one-123456"), topicForUid("uid-two-123456"));
-  assert.throws(() => topicForUid("short"));
-  assert.match(topicForUid("AbCdEfGh12345678xyz", "s4lt"), /-s4lt$/);
+test("only real browser push services are accepted as endpoints", () => {
+  assert.ok(isAllowedPushEndpoint("https://fcm.googleapis.com/fcm/send/abc"));
+  assert.ok(isAllowedPushEndpoint("https://updates.push.services.mozilla.com/wpush/v2/abc"));
+  assert.ok(isAllowedPushEndpoint("https://web.push.apple.com/abc"));
+  for (const bad of ["http://fcm.googleapis.com/x", "https://fcm.googleapis.com.evil.test/x",
+    "https://evilpush.apple.com/x", "https://localhost/x", "https://fcm.googleapis.com:8443/x", "nonsense"]) {
+    assert.equal(isAllowedPushEndpoint(bad), false, bad);
+  }
 });
+
+test("a saved ntfy switch carries over to push", () => {
+  assert.equal(resolvePolicy({ channels: { phone: false } }).channels.push, false);
+  assert.equal(resolvePolicy({ channels: { phone: false, push: true } }).channels.push, true);
+});
+
 
 const alert = (index, at) => ({
   key: `buyer_paid:order:${index}`,
@@ -378,7 +384,7 @@ test("a long batch is cut for length but still reports every key", () => {
     { key: "a", title: "A", body: "x".repeat(4000), at: 2 },
     { key: "b", title: "B", body: "y".repeat(4000), at: 1 }
   ]);
-  assert.ok(long.message.length <= DIGEST_LIMITS.maxChars, "message stays inside ntfy's 4 KB body");
+  assert.ok(long.message.length <= DIGEST_LIMITS.maxChars, "message stays bounded");
   assert.match(long.message, /…$/);
   assert.deepEqual(long.keys, ["a", "b"]);
 
@@ -402,16 +408,7 @@ test("digest and email are on by default and the administrator can switch either
   assert.equal(round.channels.email, false);
 });
 
-test("the one-tap ntfy link is built only where ntfy supports it", () => {
-  assert.equal(phoneAlertDeepLink("mailmart-abc123", "https://ntfy.sh"),
-    "ntfy://ntfy.sh/mailmart-abc123?display=MailMart");
-  assert.equal(phoneAlertDeepLink("mailmart-abc123", "https://ntfy.sh/", "MailMart NG"),
-    "ntfy://ntfy.sh/mailmart-abc123?display=MailMart%20NG");
-  assert.equal(phoneAlertDeepLink("topic/with slash", "https://ntfy.sh"),
-    "ntfy://ntfy.sh/topic%2Fwith%20slash?display=MailMart");
-  assert.equal(phoneAlertDeepLink("", "https://ntfy.sh"), "");
-  assert.equal(phoneAlertLink("mailmart-abc123", "https://ntfy.sh/"), "https://ntfy.sh/mailmart-abc123");
-
+test("iPhone and iPad are recognised, so push setup can explain the Home Screen step", () => {
   const ios = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", maxTouchPoints: 5 };
   const ipad = { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", maxTouchPoints: 5 };
   const mac = { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", maxTouchPoints: 0 };

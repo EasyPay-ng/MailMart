@@ -202,7 +202,7 @@ MailMart has a notification centre: a bell (top bar on the dashboard, a floating
 button elsewhere) with a feed of commerce events and administrator announcements,
 plus browser system notifications while a MailMart page is open and permission is
 granted. Closed-app email alerts go to members’ registered account addresses;
-optional phone alerts use the scheduled ntfy worker, not native Web Push/FCM. The
+opted-in devices also get Web Push (VAPID) alerts with MailMart closed. The
 administrator can edit event wording, enable/disable email, and send an
 **all-member announcement** at **Admin → Notifications** (`admin-notifications.html`).
 
@@ -213,7 +213,7 @@ The switchboard is a single Firestore document, `settings/notifications`:
   "version": 1,
   "channels": {
     "inApp": true, "browser": true, "sound": true,
-    "email": true, "phone": true, "digest": true
+    "email": true, "push": true, "digest": true
   },
   "audiences": { "buyer": true, "seller": true, "account": true, "admin": true },
   "events": {
@@ -243,8 +243,8 @@ Administrators can also send a one-off announcement to all members from the same
 page. The latest 50 notices are stored in `settings/announcements`, which signed-in
 members can read and only administrators can write. Open in-app feeds update live
 when that channel is enabled; email recipients are queued from registered account
-profiles, and opted-in ntfy phones can receive the notice on a scheduled run when
-the relevant channel is enabled. The feed shows announcements as unread even when
+profiles, and opted-in devices receive the notice on a scheduled run when
+the push channel is enabled. The feed shows announcements as unread even when
 a member was away when they were published.
 
 Firestore rules keep `settings/*` readable to signed-in users and writable only
@@ -253,8 +253,7 @@ wording.
 
 ### What actually delivers an alert
 
-Three paths share one policy: the browser feed, scheduled email and optional
-phone alerts. The scheduled worker folds records through the same pure
+Three paths share one policy: the browser feed, scheduled email and Web Push. The scheduled worker folds records through the same pure
 `js/notification-policy.js` module as the in-app bell.
 
 **1. The in-app bell (while a MailMart page is open).** The page keeps live
@@ -267,12 +266,12 @@ the click handler and the `ServiceWorkerRegistration.showNotification` path
 Android Chrome requires.
 
 **2. Scheduled email (with MailMart closed).**
-`.github/workflows/notify-cron.yml` runs `scripts/notify-worker.mjs` every five
-minutes. For each enabled event it resolves the member's registered address from
+`.github/workflows/notify-cron.yml` runs `scripts/notify-worker.mjs` on a
+schedule. For each enabled event it resolves the member's registered address from
 `users/{uid}.email` and queues one email per person in the `mail` collection.
 A lone alert keeps its configured wording; multiple alerts become a short
 digest. Turning **Channels → Email notifications** off stops new general
-notification emails without affecting the in-app bell or phone channel.
+notification emails without affecting the in-app bell or push channel.
 
 The worker uses a stable mail-document ID and commits the email queue row and
 its channel-specific `notifyLog` records together, so an interrupted run does
@@ -285,80 +284,51 @@ rows but that alone will not send email. Email defaults on when there is no
 saved notification policy, so configure the extension first or turn the email
 switch off until it is ready.
 
-The worker scans changed commerce records over the configured look-back window
-(default 20 minutes). Recent all-member announcements are retried for up to 24
-hours, and email queueing is capped at `MAX_EMAILS_PER_RUN` (default 250 per
-run). Any remaining announcement recipients stay eligible for a later run.
+The worker scans commerce records changed since its last complete run (stored in
+`notifyState/cursor`), reaching back at most 24 hours. Recent all-member
+announcements are retried for up to 24 hours, and email queueing is capped at
+`MAX_EMAILS_PER_RUN` (default 250). Anything left over is picked up next run.
 The email channel uses the email address on the MailMart profile; it does not
 expose a user-editable email field or an SMTP credential to the browser.
 
-**3. Optional phone alerts (with MailMart closed).** The same scheduled worker
-can publish to ntfy for members who opted in. It resolves the same enabled
-records and recipients, groups pending alerts by person, and posts one message
-per person — a lone alert keeps its exact wording, two or more become a short
-digest (`MailMart · 3 updates` with one line each). Phone deliveries keep the
-legacy `notifyLog/{event}:{kind}:{record}::{uid}` key; email logs use a separate
-`::email` suffix, so one channel never suppresses the other.
+**3. Web Push (with MailMart closed).** Members turn it on per device under
+**Dashboard → Push alerts** or from the bell. The browser subscribes using the
+VAPID public key and saves the subscription at
+`pushSubscriptions/{uid}/devices/{id}`. The same scheduled worker signs each
+message with the private key and sends it through the browser vendor's push
+service; `sw.js` shows it. Expired subscriptions are deleted automatically.
+No Firebase Blaze plan or extra app is needed. Sent alerts are logged as
+`notifyLog/{event}:{kind}:{record}::{uid}::push`.
 
-Customers opt in on **Dashboard → Phone alerts**: it registers a long random
-topic on `pushSubscriptions/{uid}` and walks them through three steps. On
-Android the card offers **Open in ntfy app** — an `ntfy://host/topic` deep link
-that subscribes in one tap. iOS has no deep-link support for this, so there the
-customer taps **Copy topic** and adds it under *+ → Subscribe to topic*. Either
-way there is no account, no key and no card.
+Limits worth knowing:
 
-The administrator cannot complete this step for a customer: the subscription
-lives on their phone, and the topic belongs to their account. (Admins *can* read
-any topic through the rules — that is there for support and auditing, and
-subscribing your own phone to a customer's topic would put their order alerts on
-your device.)
+- **Not instant.** GitHub treats `*/5` as best effort, and runs of this
+  repository have been 3–8 hours apart. Instant delivery needs something that
+  reacts to database writes, such as a Cloud Function (Blaze plan).
+- **Scheduled workflows pause** after 60 days without repository activity.
+- **iPhone and iPad** need iOS 16.4+ and MailMart added to the Home Screen.
+- **Signing out** stops alerts on that browser until the same account returns.
 
-For the optional phone path, ntfy needs no third-party signup or extra account;
-the scheduled sender uses the `FIREBASE_SERVICE_ACCOUNT` GitHub Secret already
-used by the rules-deploy workflow. Email is separate and needs the SMTP
-credentials configured on Firebase Trigger Email, as described above. The ntfy
-trade-offs, stated plainly:
+#### VAPID keys (one time)
 
-- **Minutes, not seconds.** GitHub's shortest schedule is five minutes and runs
-  can queue under load.
-- **Scheduled workflows pause** after 60 days without repository activity. The
-  workflow file is the reminder; re-enable it from the Actions tab.
-- **The topic is the password.** `ntfy.sh` has no accounts, so anyone who learns
-  a topic can read it. Topics are long random strings, readable only by their
-  owner and administrators, and can be rotated by turning alerts off and on.
-- **Free ntfy limits** apply per publishing address: a burst of 60 requests,
-  then one every 5 seconds, and 250 messages a day.
-- **Message budget.** One alert is one message per recipient, so without
-  grouping a 40-order day could easily reach 150–200 messages. Grouping makes it
-  one message per person per run instead: the same day is roughly 40–60. The
-  sender pauses 250 ms between sends and stops at `MAX_SENDS_PER_RUN`
-  (default 25 messages), so it cannot trip the burst limit even on a bad day.
-  Turn grouping off under **Channels → One message per person** if you would
-  rather have one notification per event; the per-event wording and switches
-  are unchanged either way.
-- **iOS needs the ntfy app**, which uses Apple's push service; Android keeps a
-  socket open. Both are fine for this volume.
+```sh
+npx web-push@3.6.7 generate-vapid-keys
+```
 
-This path replaces the earlier "needs FCM plus a Cloud Function" note: FCM would
-be instant and would not need a third-party app, but it requires the Blaze plan,
-a VAPID key and a device-token lifecycle. The ntfy sender is the free version of
-the same idea and can be swapped later without touching the policy or the bell.
+In GitHub → **Settings → Secrets and variables → Actions**, add
+`VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. Then run **Actions → Send
+notifications → Run workflow** once: it publishes the public key to
+`settings/webPush`, which is where browsers read it. Never commit or share the
+private key. Changing the keys invalidates existing subscriptions; devices
+re-subscribe the next time their owner opens MailMart.
 
 ### Deploying this
 
-`pushSubscriptions` is a new collection, so `firestore.rules` must reach
-Firebase. That already happens by itself: `.github/workflows/deploy-firestore.yml`
-watches `firestore.rules` on `main` and deploys it when the change lands — no
-manual step. `npm run deploy:rules` is only needed if you are deploying from a
-workstation instead.
-
-The one thing no workflow can supply is the `FIREBASE_SERVICE_ACCOUNT`
-repository secret. If it is already set (the rules deploy uses the same one),
-the scheduled sender can queue email and publish opted-in phone alerts. If it is
-missing, the run summary says exactly that and nothing is sent; the in-app bell
-is unaffected. Separately, email needs the Firebase Trigger Email extension and
-working SMTP credentials before you leave **Email notifications** enabled; the
-GitHub secret does not configure that extension.
+The `devices` subcollection needs the updated `firestore.rules` published to
+Firebase. `.github/workflows/deploy-firestore.yml` does this on pushes to `main`;
+check that the run is green, because a failed run leaves the old rules live.
+The workflows also need the `FIREBASE_SERVICE_ACCOUNT` secret. Email separately
+needs the Firebase Trigger Email extension and working SMTP credentials.
 
 ### Trying it quickly
 
@@ -370,15 +340,15 @@ GitHub secret does not configure that extension.
 3. Ship a test order. The buyer's email address from `users/{uid}.email` should
    receive “Order Update” after the scheduled worker queues it and the extension
    processes it. The buyer's open page also shows the in-app notice.
-4. Optionally, on a phone, sign in as the buyer, open **Dashboard → Phone
-   alerts**, turn them on, and subscribe to the topic in the ntfy app. A later
-   test order can then arrive within about five minutes even with no MailMart
-   tab open.
+4. On a phone, sign in as the buyer and turn on **Dashboard → Push alerts**,
+   then close MailMart. Ship another order and run the **Send notifications**
+   workflow by hand; the alert should arrive.
 
 `tests/notifications.test.mjs` covers policy merge, audience separation, event
 matching, digests and de-duplication offline. `tests/notification-email.test.mjs`
 covers address validation, escaped email content and stable mail queue IDs; both
-suites need no Firebase.
+suites need no Firebase. `tests/web-push.test.mjs` covers push delivery and
+the catch-up window.
 
 ## Referrals and affiliates
 
@@ -938,9 +908,10 @@ Google button on the register page no longer rewrites an existing profile
 | `js/notification-policy.js` | Event catalogue, admin policy merge, alert matching |
 | `admin-notifications.html` | Administrator switches and wording for notifications |
 | `js/admin-notifications-page.js` | Notification admin form and save/reset/test |
-| `js/phone-alerts.js` | Customer-facing phone-alert opt-in (ntfy topic) |
-| `scripts/notify-worker.mjs` | Scheduled sender: Firestore → policy → ntfy |
-| `.github/workflows/notify-cron.yml` | Runs the sender every five minutes |
+| `js/push.js` | Web Push opt-in and per-device subscriptions |
+| `scripts/web-push-sender.mjs` | Push delivery and catch-up window |
+| `scripts/notify-worker.mjs` | Scheduled sender: Firestore → policy → email and Web Push |
+| `.github/workflows/notify-cron.yml` | Runs the sender on a schedule |
 | `sw.js` | Notification click handling for Android/desktop |
 
 ## Security notes

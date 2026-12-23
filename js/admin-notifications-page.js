@@ -68,7 +68,7 @@ function render(policy) {
   $("audienceSeller").checked = policy.audiences.seller;
   $("audienceAccount").checked = policy.audiences.account;
   $("audienceAdmin").checked = policy.audiences.admin;
-  $("channelPhone").checked = policy.channels.phone;
+  $("channelPush").checked = policy.channels.push;
   $("channelDigest").checked = policy.channels.digest;
 
   const audiences = ["buyer", "seller", "account", "admin"];
@@ -104,7 +104,7 @@ function readForm() {
       browser: $("channelBrowser").checked,
       sound: $("channelSound").checked,
       email: $("channelEmail").checked,
-      phone: $("channelPhone").checked,
+      push: $("channelPush").checked,
       digest: $("channelDigest").checked
     },
     audiences: {
@@ -187,7 +187,7 @@ $("broadcastForm").addEventListener("submit", async (event) => {
   try {
     await sendAdminBroadcast({ title, body }, adminUser);
     $("broadcastForm").reset();
-    message("Announcement published. Open in-app feeds update live; enabled email is queued for registered members, and opted-in phones can receive it on the next scheduled run.", "good");
+    message("Announcement published. Open in-app feeds update live; enabled email is queued for registered members, and opted-in devices receive it on the next scheduled run.", "good");
   } catch (error) {
     console.error(error);
     message("Could not publish announcement: " + error.message, "bad");

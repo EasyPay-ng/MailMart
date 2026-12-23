@@ -3,7 +3,7 @@
 // The in-app feed is built from Firestore data the signed-in person is allowed
 // to read: their orders, wallet and service events, plus administrator
 // broadcasts. Pages that mount the bell watch these records live; the scheduled
-// Admin-SDK worker separately delivers opted-in phone alerts while the app is
+// Admin-SDK worker separately delivers opted-in push alerts while the app is
 // closed.
 //
 // What the administrator controls lives in settings/notifications:
@@ -16,11 +16,9 @@
 //   • While a MailMart tab is open (even in the background), a notification is
 //     raised through the Notification API and the service worker, so it lands
 //     in the phone's notification shade like any other app.
-//   • With every MailMart tab closed, the scheduled GitHub Actions worker can
-//     send opted-in ntfy phone alerts at roughly five-minute intervals. This is
-//     not native Web Push: in-app/browser alerts need a permitted open browser,
-//     and closed-app phone delivery depends on ntfy, workflow availability, and
-//     the administrator's channel settings (see README "Notifications").
+//   • With every MailMart tab closed, the scheduled GitHub Actions worker sends
+//     Web Push (VAPID) alerts to opted-in devices (js/push.js). Delivery waits
+//     for the next scheduled run, so it is not instant.
 //
 // Read state is per browser, not per account: keys live in localStorage. That
 // keeps this feature serverless; a cross-device read marker would need a small
@@ -36,7 +34,6 @@ import {
   limit,
   onSnapshot,
   setDoc,
-  deleteDoc,
   runTransaction,
   serverTimestamp
 } from "./firebase.js";
@@ -51,15 +48,11 @@ import {
   buildNotificationItems,
   unreadItems,
   formatNaira,
-  topicForUid,
-  phoneAlertLink,
-  phoneAlertDeepLink,
   isAppleMobile
 } from "./notification-policy.js";
+import { pushSupported, enablePush, isPushOn, syncPush } from "./push.js";
 
 export {
-  phoneAlertLink,
-  phoneAlertDeepLink,
   isAppleMobile,
   EVENT_CATALOG,
   ORDER_STATUS_LABEL,
@@ -324,63 +317,6 @@ export function watchNotificationSources(user, { isAdmin = false } = {}, onSourc
  * talked about "the orders feed". The feed now covers more than orders.
  */
 export const watchNotificationOrders = watchNotificationSources;
-
-/* ------------------------------------------------------------------ */
-/* phone alerts (free, delivered by the scheduled sender)              */
-/* ------------------------------------------------------------------ */
-
-export const NTFY_BASE = "https://ntfy.sh";
-
-/** Where this account's phone alerts are registered, if they are. */
-export function watchPhoneAlerts(user, onValue, onError = console.error) {
-  if (!user) return () => {};
-  return onSnapshot(
-    doc(db, "pushSubscriptions", user.uid),
-    (snap) => onValue(snap.exists() ? { id: snap.id, ...snap.data() } : null),
-    onError
-  );
-}
-
-/**
- * Register (or re-register) this account's phone alert topic.
- *
- * The topic is a long random string, because ntfy has no accounts on the free
- * tier: knowing the topic is what lets a device subscribe. It is stored on a
- * document only this account (and administrators) may read.
- */
-export async function enablePhoneAlerts(user, { base = NTFY_BASE, topic } = {}) {
-  if (!user) throw new Error("Sign in first.");
-  const value = topic || topicForUid(user.uid, Math.random().toString(36).slice(2, 10));
-  await setDoc(doc(db, "pushSubscriptions", user.uid), {
-    topic: value,
-    ntfyBase: base,
-    enabled: true,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
-  }, { merge: true });
-  return value;
-}
-
-/** Keep the topic but stop sending to it. */
-export async function pausePhoneAlerts(user) {
-  if (!user) throw new Error("Sign in first.");
-  await setDoc(doc(db, "pushSubscriptions", user.uid), {
-    enabled: false,
-    updatedAt: serverTimestamp()
-  }, { merge: true });
-}
-
-/** Remove the registration entirely. */
-export async function disablePhoneAlerts(user) {
-  if (!user) throw new Error("Sign in first.");
-  await deleteDoc(doc(db, "pushSubscriptions", user.uid));
-}
-
-/*
- * The `phoneAlert*` helpers and `isAppleMobile` live in notification-policy.js
- * because they are pure; they are re-exported with the block below so pages
- * only ever import from this module.
- */
 
 /* ------------------------------------------------------------------ */
 /* per-browser state                                                   */
@@ -684,27 +620,43 @@ export function mountNotificationBell(user, { isAdmin = false, trigger = null } 
     // Re-read every render: permission can change in browser settings while
     // the page is open, and "denied" is not sticky inside one tab.
     state.permission = notificationSupport();
-    if (state.permission === "default") {
+    if (state.permission === "denied") {
+      parts.push('<span class="mm-note" style="width:auto">Device alerts are blocked in this browser’s site settings.</span>');
+    } else if (state.policy.channels.push && pushSupported() && !state.pushOn) {
+      parts.push('<button type="button" class="mm-enable" id="mmBellEnable">Turn on push alerts</button>');
+    } else if (state.pushOn) {
+      parts.push('<span class="mm-note" style="width:auto">Push alerts are on for this device.</span>');
+    } else if (state.permission === "default") {
       parts.push('<button type="button" class="mm-enable" id="mmBellEnable">Enable device alerts</button>');
     } else if (state.permission === "granted") {
-      parts.push('<span class="mm-note" style="width:auto">Device alerts are on for this browser.</span>');
-    } else if (state.permission === "denied") {
-      parts.push('<span class="mm-note" style="width:auto">Device alerts are blocked in this browser’s site settings.</span>');
+      parts.push('<span class="mm-note" style="width:auto">Device alerts are on while MailMart is open.</span>');
     } else {
       parts.push('<span class="mm-note" style="width:auto">This browser cannot show device alerts; the bell still works.</span>');
     }
     if (isAdmin) parts.push('<a class="mm-admin" href="admin-notifications.html">Admin settings</a>');
-    if (state.policy.channels.phone) parts.push('<a class="mm-admin" href="dashboard.html#phone-alerts">Phone alerts</a>');
-    parts.push('<p class="mm-note">Administrators choose which events appear here. Phone alerts keep arriving with MailMart closed — set them up under Dashboard → Phone alerts.</p>');
+    if (state.policy.channels.push) parts.push('<a class="mm-admin" href="dashboard.html#push-alerts">Push settings</a>');
+    parts.push('<p class="mm-note">Administrators choose which events appear here.</p>');
     foot.innerHTML = parts.join("");
     const enable = foot.querySelector("#mmBellEnable");
-    if (enable) enable.addEventListener("click", async () => {
-      state.permission = await requestNotificationPermission();
-      if (state.permission === "granted") {
-        await registerNotificationWorker();
-        if (state.policy.channels.sound) playChime();
+    if (enable) enable.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      enable.disabled = true;
+      try {
+        if (state.policy.channels.push && pushSupported()) {
+          await enablePush(user);
+          state.pushOn = true;
+        } else {
+          await requestNotificationPermission();
+        }
+        if (notificationSupport() === "granted") {
+          await registerNotificationWorker();
+          if (state.policy.channels.sound) playChime();
+        }
+        renderFoot();
+      } catch (error) {
+        renderFoot();
+        foot.insertAdjacentHTML("beforeend", `<p class="mm-note">${escapeHtml(error.message)}</p>`);
       }
-      renderFoot();
     });
   };
 
@@ -855,6 +807,10 @@ export function mountNotificationBell(user, { isAdmin = false, trigger = null } 
 
   registerNotificationWorker();
   render();
+  syncPush(user)
+    .then(() => isPushOn(user))
+    .then((on) => { state.pushOn = on; render(); })
+    .catch((error) => console.warn("Push alert status:", error));
 
   return {
     stop() {

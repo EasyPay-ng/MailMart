@@ -6,17 +6,18 @@ name: Send notifications
 # open, so a customer with the app closed hears nothing. This workflow is the
 # thing that is always awake: every five minutes it runs
 # scripts/notify-worker.mjs, applies the administrator's settings/notifications
-# policy, queues email for Firebase Trigger Email, and optionally pushes to
-# opted-in ntfy topics.
+# policy, queues email for Firebase Trigger Email, and sends Web Push to
+# opted-in devices.
 #
 # The worker uses the same FIREBASE_SERVICE_ACCOUNT secret as the rules-deploy
 # workflow. Email delivery additionally needs the Trigger Email extension and
-# SMTP settings configured in Firebase.
+# SMTP settings configured in Firebase. Web Push additionally needs the
+# VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY secrets (see README.md).
 
 on:
   schedule:
-    # GitHub's shortest interval. Runs are queued, not guaranteed on the exact
-    # minute: under load an alert can arrive a few minutes late.
+    # GitHub's shortest interval, but only best effort: runs are often hours
+    # apart. The sender catches up from its last complete run.
     - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
@@ -52,8 +53,8 @@ jobs:
       # firebase-admin is installed here rather than added to package.json so
       # the browser app keeps its "no dependencies, no build step" property and
       # the lockfile stays about the test runner only.
-      - name: Install the sender's dependency
-        run: npm install --no-save --no-audit --no-fund firebase-admin@13
+      - name: Install the sender's dependencies
+        run: npm install --no-save --no-audit --no-fund firebase-admin@13 web-push@3.6.7
 
       # A missing credential is a configuration gap, not a broken site. Say so
       # in the run summary instead of failing every five minutes forever.
@@ -67,7 +68,7 @@ jobs:
               echo "### Scheduled notifications are not configured"
               echo
               echo 'The `FIREBASE_SERVICE_ACCOUNT` repository secret is not set, so'
-              echo 'the worker cannot read Firestore or queue email/phone alerts.'
+              echo 'the worker cannot read Firestore or queue email/push alerts.'
               echo 'The in-app bell keeps working until the secret is added.'
               echo
               echo 'Firebase Console → Project settings → Service accounts → **Generate new private key**,'
@@ -79,13 +80,14 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Queue email and send phone alerts
+      - name: Queue email and send push alerts
         if: steps.guard.outputs.configured == 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           LOOKBACK_MINUTES: ${{ github.event.inputs.lookback_minutes || '20' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '' }}
-          NTFY_BASE: https://ntfy.sh
-          MAX_SENDS_PER_RUN: "25"
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          MAX_PUSHES_PER_RUN: "500"
           MAX_EMAILS_PER_RUN: "250"
         run: node scripts/notify-worker.mjs
