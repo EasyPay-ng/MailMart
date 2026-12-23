@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://mailmart.name.ng/</loc>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://mailmart.name.ng/services.html</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://mailmart.name.ng/marketplace.html</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://mailmart.name.ng/referrals.html</loc>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://mailmart.name.ng/register.html</loc>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://mailmart.name.ng/terms.html</loc>
+    <priority>0.3</priority>
+  </url>
+</urlset>

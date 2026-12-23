@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /admin*.html
+Disallow: /dashboard.html
+Disallow: /wallet.html
+Disallow: /orders.html
+Disallow: /sell.html
+Disallow: /email-sale.html
+Disallow: /subadmin-desk.html
+Disallow: /setup-check.html
+
+Sitemap: https://mailmart.name.ng/sitemap.xml
