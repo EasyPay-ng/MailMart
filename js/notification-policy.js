@@ -350,8 +350,9 @@ export function resolvePolicy(stored) {
       // Email is the account-address closed-app channel; the scheduled sender
       // queues each message for Firebase Trigger Email.
       email: readBoolean(channels.email, true),
-      // Optional closed-app delivery through ntfy, run by the same sender.
-      phone: readBoolean(channels.phone, true),
+      // Web Push (VAPID) closed-app delivery, run by the same sender. `phone`
+      // is the name the earlier ntfy switch was saved under.
+      push: readBoolean(channels.push ?? channels.phone, true),
       // One combined message per person per run instead of one per event.
       // This reduces both email volume and phone wake-ups.
       digest: readBoolean(channels.digest, true)
@@ -696,27 +697,7 @@ export function unreadItems(items, readKeys) {
   return (items || []).filter((item) => !seen.has(item.key));
 }
 
-/** The web link for a topic (opens ntfy.sh, which can also subscribe). */
-export function phoneAlertLink(topic, base = "https://ntfy.sh") {
-  return String(base || "https://ntfy.sh").replace(/\/+$/, "") + "/" + encodeURIComponent(String(topic || ""));
-}
-
-/**
- * One-tap subscribe link for the ntfy app.
- *
- * Android only, by ntfy's design: its app registers the `ntfy://` scheme and
- * subscribes on open. iOS has no deep-link support for this (ntfy issue #450),
- * so there the topic has to be copied into the app by hand — the phone-alert
- * card checks the platform before offering this.
- */
-export function phoneAlertDeepLink(topic, base = "https://ntfy.sh", display = "MailMart") {
-  const host = String(base || "https://ntfy.sh").replace(/^https?:\/\//, "").replace(/\/+$/, "");
-  const name = String(topic || "").trim();
-  if (!host || !name) return "";
-  return `ntfy://${host}/${encodeURIComponent(name)}?display=${encodeURIComponent(display)}`;
-}
-
-/** True on iPhone/iPad, where ntfy cannot be opened by link. */
+/** True on iPhone/iPad, where Web Push needs the Home Screen app. */
 export function isAppleMobile(nav = typeof navigator === "undefined" ? null : navigator) {
   if (!nav) return false;
   const ua = String(nav.userAgent || "");
@@ -725,10 +706,18 @@ export function isAppleMobile(nav = typeof navigator === "undefined" ? null : na
   return /Macintosh/i.test(ua) && Number(nav.maxTouchPoints || 0) > 1;
 }
 
-/** A short, unguessable ntfy topic for one account. */
-export function topicForUid(uid, salt = "") {
-  const clean = String(uid || "").replace(/[^A-Za-z0-9]/g, "");
-  const mix = String(salt || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 12);
-  if (clean.length < 8) throw new Error("A topic needs a real account id.");
-  return "mailmart-" + clean.slice(0, 20).toLowerCase() + (mix ? "-" + mix.toLowerCase() : "");
+const PUSH_HOSTS = [
+  "fcm.googleapis.com", "android.googleapis.com", "push.services.mozilla.com",
+  "notify.windows.com", "push.apple.com"
+];
+
+/** Only the browser vendors' push services are ever contacted by the sender. */
+export function isAllowedPushEndpoint(endpoint) {
+  try {
+    const url = new URL(endpoint);
+    return url.protocol === "https:" && !url.port
+      && PUSH_HOSTS.some((host) => url.hostname === host || url.hostname.endsWith("." + host));
+  } catch {
+    return false;
+  }
 }

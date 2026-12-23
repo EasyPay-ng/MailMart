@@ -221,7 +221,7 @@ test("PWA manifest, install controls and service worker cover every site page", 
   assert.match(installer, /appinstalled/);
   assert.match(installer, /Add to Home Screen/);
   assert.match(installer, /navigator\.serviceWorker\.register/);
-  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v10"/);
+  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v11"/);
   assert.match(worker, /"css\/dashboard\.css"/);
   assert.match(worker, /"js\/marketplace-banner-policy\.js"/);
   assert.match(worker, /"js\/marketplace-banners\.js"/);
@@ -408,7 +408,7 @@ test("rules keep all legacy/new collection boundaries and balanced delimiters (n
   assert.equal(stack.length, 0);
 });
 
-test("notification surfaces are wired together (bell, email and optional phone delivery)", async () => {
+test("notification surfaces are wired together (bell, email and web push delivery)", async () => {
   const admin = await fs.readFile(path.join(root, "admin.html"), "utf8");
   assert.match(admin, /href="admin-notifications\.html"/);
   assert.match(admin, /mountNotificationBell\(user,\{isAdmin:true\}\)/);
@@ -420,11 +420,11 @@ test("notification surfaces are wired together (bell, email and optional phone d
   assert.match(await fs.readFile(path.join(root, "js/marketplace-page.js"), "utf8"), /mountNotificationBell/);
 
   const dashboard = await fs.readFile(path.join(root, "dashboard.html"), "utf8");
-  assert.match(dashboard, /id="phone-alerts"/);
-  assert.match(dashboard, /mountPhoneAlerts\(user/);
+  assert.match(dashboard, /id="push-alerts"/);
+  assert.match(dashboard, /mountPushAlerts\(user/);
 
   const adminPage = await fs.readFile(path.join(root, "admin-notifications.html"), "utf8");
-  for (const id of ["channelInApp", "channelBrowser", "channelSound", "channelEmail", "channelPhone", "channelDigest",
+  for (const id of ["channelInApp", "channelBrowser", "channelSound", "channelEmail", "channelPush", "channelDigest",
     "audienceBuyer", "audienceSeller", "audienceAccount", "audienceAdmin", "broadcastForm", "broadcastTitle", "broadcastBody", "broadcastBtn"]) {
     assert.match(adminPage, new RegExp(`id="${id}"`), id);
   }
@@ -446,6 +446,9 @@ test("notification surfaces are wired together (bell, email and optional phone d
   assert.match(workflow, /FIREBASE_SERVICE_ACCOUNT/);
   assert.match(workflow, /cron: "\*\/5 \* \* \* \*"/);
   assert.match(workflow, /MAX_EMAILS_PER_RUN/);
+  assert.match(workflow, /secrets\.VAPID_PRIVATE_KEY/);
+  const serviceWorker = await fs.readFile(path.join(root, "sw.js"), "utf8");
+  assert.match(serviceWorker, /addEventListener\("push"/);
 
   const sender = await fs.readFile(path.join(root, "scripts/notify-worker.mjs"), "utf8");
   assert.match(sender, /collectAlerts\(/);
@@ -469,5 +472,5 @@ test("notification surfaces are wired together (bell, email and optional phone d
   assert.match(await fs.readFile(path.join(root, "README.md"), "utf8"), /not installed\/configuration-verified by/);
 
   const rules = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
-  assert.match(rules, /match \/pushSubscriptions\/\{userId\}/);
+  assert.match(rules, /match \/pushSubscriptions\/\{userId\}\/devices\/\{deviceId\}/);
 });

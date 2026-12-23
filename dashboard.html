@@ -118,17 +118,6 @@ body::before{
 .msg.info{ color:#9be3ff; }
 .msg a{ color:#39c9ff; text-decoration:none; }
 
-.phone-steps{
-    margin:14px 0 6px;
-    padding-left:20px;
-
-    color:#8fa6bd;
-    font-size:12.5px;
-    line-height:1.75;
-}
-.phone-steps li{ margin-bottom:4px; }
-.phone-steps b{ color:#eaf4ff; }
-
 /* ---------- Layout ---------- */
 
 .shell{
@@ -1657,17 +1646,17 @@ body::before{
 
         </section>
 
-        <!-- Phone alerts: the free delivery path that works with MailMart closed -->
-        <div class="section-title" id="phone-alerts">
-            <h2>Phone alerts</h2>
-            <a class="link" href="admin-notifications.html" id="phoneAlertsAdminLink" hidden>Admin settings</a>
+        <!-- Web Push: alerts that arrive with MailMart closed -->
+        <div class="section-title" id="push-alerts">
+            <h2>Push alerts</h2>
+            <a class="link" href="admin-notifications.html" id="pushAlertsAdminLink" hidden>Admin settings</a>
         </div>
 
         <section class="panel">
             <div class="panel-head">
                 <h2>Alerts with MailMart closed</h2>
             </div>
-            <div class="acct" id="phoneAlerts"></div>
+            <div class="acct" id="pushAlerts"></div>
         </section>
 
     </main>
@@ -1698,7 +1687,7 @@ import {
     STATUS_LABEL, watchBuyerOrders, watchSellerOrders
 } from "./js/marketplace.js";
 import { mountNotificationBell } from "./js/notifications.js";
-import { mountPhoneAlerts } from "./js/phone-alerts.js";
+import { mountPushAlerts } from "./js/push.js";
 import { mountMobileSidebar } from "./js/mobile-sidebar.js";
 import { mountMarketplaceBannerCarousel } from "./js/marketplace-banners.js";
 
@@ -1897,11 +1886,11 @@ onAuthStateChanged(auth,(user)=>{
     adminStatus(user)
         .then((status)=>{
             mountNotificationBell(user,{isAdmin:status.isAdmin,trigger:$("activityBtn")});
-            $("phoneAlertsAdminLink").hidden = !status.isAdmin;
+            $("pushAlertsAdminLink").hidden = !status.isAdmin;
         })
         .catch(()=>mountNotificationBell(user,{isAdmin:false,trigger:$("activityBtn")}));
 
-    mountPhoneAlerts(user, $("phoneAlerts"));
+    mountPushAlerts(user, $("pushAlerts"));
 
 });
 

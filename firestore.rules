@@ -566,37 +566,24 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ---------- phone alert registrations -------------------------------
-    // A customer opts into free phone alerts by registering an ntfy topic.
-    // The scheduled sender (scripts/notify-worker.mjs) reads this collection
-    // with the Admin SDK, so rules never need to grant it service access.
-    // The topic is the only secret in the system: it is a long random string,
-    // readable by its owner and by administrators, and never by anyone else.
-    match /pushSubscriptions/{userId} {
-      function topicShape() {
-        let topic = request.resource.data.get('topic', '');
-        return topic is string && topic.matches('^mailmart-[a-z0-9-]{6,40}$');
+    // ---------- web push subscriptions ----------------------------------
+    // One document per device, keyed by the SHA-256 of its push endpoint.
+    // The scheduled sender reads these with the Admin SDK. Only the owner can
+    // see or change them.
+    match /pushSubscriptions/{userId}/devices/{deviceId} {
+      function subscriptionShape() {
+        let d = request.resource.data;
+        return deviceId.matches('^[a-f0-9]{64}$')
+          && d.keys().hasAll(['endpoint', 'p256dh', 'auth', 'updatedAt'])
+          && d.keys().hasOnly(['endpoint', 'p256dh', 'auth', 'updatedAt'])
+          && d.endpoint is string && d.endpoint.size() <= 1000
+          && d.endpoint.matches('^https://.+')
+          && d.p256dh is string && d.p256dh.size() >= 80 && d.p256dh.size() <= 100
+          && d.auth is string && d.auth.size() >= 16 && d.auth.size() <= 40
+          && d.updatedAt == request.time;
       }
-      function baseShape() {
-        let base = request.resource.data.get('ntfyBase', '');
-        return base is string && base.matches('^https://[^ ]{4,200}$');
-      }
-      allow read: if signedIn() && (userId == uid() || isAdmin());
-      allow create: if signedIn() && userId == uid()
-        && request.resource.data.keys().hasAll(['topic', 'ntfyBase', 'enabled', 'createdAt', 'updatedAt'])
-        && request.resource.data.keys().hasOnly(['topic', 'ntfyBase', 'enabled', 'createdAt', 'updatedAt'])
-        && topicShape() && baseShape()
-        && request.resource.data.enabled is bool
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
-      allow update: if signedIn() && userId == uid()
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['topic', 'ntfyBase', 'enabled', 'updatedAt'])
-        && topicShape() && baseShape()
-        && request.resource.data.get('enabled', true) is bool
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.updatedAt == request.time;
-      allow delete: if signedIn() && (userId == uid() || isAdmin());
+      allow read, delete: if signedIn() && userId == uid();
+      allow create, update: if signedIn() && userId == uid() && subscriptionShape();
     }
 
     // ---------- transactions --------------------------------------------

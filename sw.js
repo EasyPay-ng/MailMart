@@ -1,7 +1,7 @@
 // MailMart service worker: installable app shell, offline navigation fallback,
 // and the click target for notification-shade alerts. Firebase requests to
 // Google remain outside this worker's same-origin cache by design.
-const CACHE_NAME = "mailmart-app-shell-v10";
+const CACHE_NAME = "mailmart-app-shell-v11";
 const APP_BASE = new URL("./", self.registration.scope);
 
 const APP_FILES = [
@@ -17,7 +17,7 @@ const APP_FILES = [
   "js/admin.js", "js/data/nigeria.js", "js/emaildesk.js", "js/firebase.js", "js/image.js",
   "js/installments.js", "js/marketplace-banner-policy.js", "js/marketplace-banners.js",
   "js/marketplace-page.js", "js/marketplace.js", "js/mobile-sidebar.js",
-  "js/notification-policy.js", "js/notifications.js", "js/notifications-shell.js", "js/phone-alerts.js",
+  "js/notification-policy.js", "js/notifications.js", "js/notifications-shell.js", "js/push.js",
   "js/pwa.js", "js/referral-policy.js", "js/referral-rewards.js", "js/referrals-page.js",
   "js/referrals.js", "js/services-page.js", "js/services.js", "js/theme.js", "js/wallet.js",
   "assets/icons/mailmart.svg", "assets/icons/mailmart-180.png", "assets/icons/mailmart-192.png",
@@ -79,6 +79,21 @@ self.addEventListener("fetch", (event) => {
       return Response.error();
     }
   })());
+});
+
+// Web Push from scripts/notify-worker.mjs. Every push must show something,
+// or the browser shows its own warning and may revoke the subscription.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { /* show the generic alert */ }
+  const icon = appUrl("assets/icons/mailmart-192.png");
+  event.waitUntil(self.registration.showNotification(data.title || "MailMart", {
+    body: data.body || "You have a new update.",
+    tag: data.tag || "mailmart",
+    icon,
+    badge: icon,
+    data: { url: data.url || "dashboard.html" }
+  }));
 });
 
 self.addEventListener("notificationclick", (event) => {
