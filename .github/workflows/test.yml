@@ -27,4 +27,14 @@ jobs:
       - run: npm test
       # demo-* is offline-only; no Firebase/GitHub credential is needed and
       # neither tests nor seed data can ever touch the production database.
-      - run: npm run test:rules
+      # The failure is repeated as an annotation so it can be read without
+      # downloading the full log.
+      - name: Rules tests
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! npm run test:rules 2>&1 | tee "$RUNNER_TEMP/rules.log"; then
+            summary=$( (grep -E "^not ok|^# (pass|fail) |Error|error:|L[0-9]+:[0-9]+" "$RUNNER_TEMP/rules.log" || tail -30 "$RUNNER_TEMP/rules.log") | head -40 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Rules tests failed::$summary"
+            exit 1
+          fi
