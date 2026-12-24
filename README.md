@@ -828,6 +828,31 @@ produce it, in the order they are worth checking:
    `js/admin.js` and `adminEmails()` in `firestore.rules`, or the `isAdmin` /
    `isSeller` / `isSubAdmin` fields on the user's document.
 
+### "Sellers can't upload products"
+
+Posting an item requires **both** `kyc/{uid}.status == 'approved'` and
+`users/{uid}.isSeller == true`, plus a wallet balance covering the configured
+listing fee, plus the current `firestore.rules` actually being deployed. If any
+one of those is missing the upload fails:
+
+* **Stale rules.** If the `Deploy Firestore rules and indexes` workflow is
+  failing, the live database still enforces an older ruleset (or deny-all).
+  The deploy needs `FIREBASE_SERVICE_ACCOUNT` to have the **Firebase Rules
+  Admin** (or **Firebase Admin**) role; check the Actions run, fix the role if
+  Firebase returned 403, re-run the workflow, or run `npm run deploy:rules`
+  locally. `setup-check.html` confirms whether the rules are live.
+* **Approved verification but no seller flag.** Applications approved directly
+  in the Firebase console, or from before the paired `isSeller` write existed,
+  can have `kyc.status == 'approved'` with no `isSeller` on `users/{uid}`.
+  `sell.html` now detects this and explains it instead of showing a generic
+  permission error. Under **Marketplace Admin → Verification → Restore seller
+  access**, click *Check approved sellers* and then *Restore seller access*
+  for each affected account.
+* **Listing fee / photo format.** When a listing fee is set, the seller must
+  fund their wallet first. Product photos must be JPEG/PNG (browsers generally
+  cannot decode iPhone HEIC files); `js/image.js` gives a clear message and
+  falls back to `<img>` decoding when `createImageBitmap` rejects.
+
 `setup-check.html` answers the question directly. It now checks Authentication
 as well as Firestore, and the auth checks run even while signed out:
 

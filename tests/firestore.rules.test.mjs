@@ -464,6 +464,20 @@ test("a profile-authorized administrator without an email claim records their UI
   }));
 });
 
+test("an administrator can restore the seller flag on an approved legacy profile", async () => {
+  await seed({
+    "kyc/legacy-seller": { uid: "legacy-seller", email: "legacy-seller@example.com", status: "approved", idImage: "" },
+    "users/legacy-seller": { email: "legacy-seller@example.com", balance: 0, status: "active" }
+  });
+  const a = await client(admin.uid);
+  const market = await a.load("js/marketplace.js");
+  await assertSucceeds(market.grantSellerAccess("legacy-seller", admin));
+  assert.equal((await sdk.getDoc(sdk.doc(a.db, "users/legacy-seller"))).data().isSeller, true);
+  const seller = await client("seller");
+  const sellerMarket = await seller.load("js/marketplace.js");
+  await assertFails(sellerMarket.grantSellerAccess("legacy-seller", admin));
+});
+
 test("push subscriptions are private to their owner and must be well formed", async () => {
   const id = "a".repeat(64);
   const ref = (uid) => sdk.doc(database(uid), "pushSubscriptions", "buyer", "devices", id);
