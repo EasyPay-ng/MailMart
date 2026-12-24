@@ -170,6 +170,38 @@ export function watchMyKyc(onValue, onError = console.error) {
   );
 }
 
+/** The seller's own profile: the `isSeller` flag here is what the listing rules check. */
+export function watchMyProfile(onValue, onError = console.error) {
+  const user = requireUser();
+  return onSnapshot(
+    doc(db, "users", user.uid),
+    (snap) => onValue(snap.exists() ? { id: snap.id, ...snap.data() } : null),
+    onError
+  );
+}
+
+/** Administrator view of approved KYC applications, including legacy approvals. */
+export async function listApprovedKyc() {
+  const q = query(collection(db, KYC), where("status", "==", "approved"));
+  return rows(await getDocs(q));
+}
+
+/**
+ * Restore the marketplace permission on an approved seller whose profile
+ * predates (or missed) the paired isSeller write from reviewKyc. Only an
+ * administrator can change this flag under the Firestore rules.
+ */
+export async function grantSellerAccess(uid, adminUser) {
+  const caller = requireUser();
+  if (!uid) throw new Error("Choose a seller to restore.");
+  const actor = adminUser?.email || adminUser?.uid || caller.email || caller.uid;
+  await updateDoc(doc(db, "users", uid), {
+    isSeller: true,
+    sellerAccessReviewedBy: actor,
+    updatedAt: serverTimestamp()
+  });
+}
+
 /** Administrator view of applications awaiting review. */
 export function watchKycQueue(onRows, onError = console.error) {
   const q = query(collection(db, KYC), where("status", "==", "pending"), orderBy("createdAt", "asc"));

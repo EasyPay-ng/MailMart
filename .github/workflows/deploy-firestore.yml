@@ -45,7 +45,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       # A skipped rules deploy is a broken deploy: the frontend can start using
       # a write that production Firestore still refuses. Fail loudly when the
@@ -91,7 +91,14 @@ jobs:
 
       - name: Deploy firestore.rules and firestore.indexes.json
         if: steps.guard.outputs.configured == 'true'
-        run: npx --yes firebase-tools@13 deploy --only firestore:rules,firestore:indexes --project mailmartz --non-interactive
+        # firebase-tools@14.22.0 is the version that validates these rules in
+        # npm run test:rules. An older CLI on a newer Node runtime can fail
+        # before the rules are ever sent, leaving production on stale rules.
+        run: |
+          if ! npx --yes firebase-tools@14.22.0 deploy --only firestore:rules,firestore:indexes --project mailmartz --non-interactive 2>&1 | tee "$RUNNER_TEMP/rules-deploy.log"; then
+            echo '::error title=Firestore rules deploy failed::The rules in this commit are NOT live. If Firebase returned 403/PERMISSION_DENIED, grant the FIREBASE_SERVICE_ACCOUNT service account the Firebase Rules Admin (or Firebase Admin) role in Firebase Console -> Project settings -> Service accounts, then re-run this workflow. You can also deploy locally with npm run deploy:rules.'
+            exit 1
+          fi
 
       - name: Remove credentials
         if: always()

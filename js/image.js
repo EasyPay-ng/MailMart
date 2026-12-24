@@ -40,11 +40,10 @@ function assertImage(file) {
 }
 
 function loadBitmap(file) {
-  if (typeof createImageBitmap === "function") {
-    return createImageBitmap(file);
-  }
-  // Fallback for browsers without createImageBitmap.
-  return new Promise((resolve, reject) => {
+  // Some browsers expose createImageBitmap but still reject common photo
+  // formats (or throw synchronously for HEIC). Falling back to <img> keeps
+  // those uploads working wherever the browser's image decoder supports them.
+  const viaImage = () => new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
@@ -53,14 +52,24 @@ function loadBitmap(file) {
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error("Could not read that image."));
+      reject(new Error("Could not read that image. Please choose a JPEG or PNG photo."));
     };
     img.src = url;
   });
+  if (typeof createImageBitmap === "function") {
+    return Promise.resolve().then(() => createImageBitmap(file)).catch(viaImage);
+  }
+  return viaImage();
 }
 
 async function downscale(file, maxEdge, quality, mimeType) {
-  const bitmap = await loadBitmap(file);
+  let bitmap;
+  try {
+    bitmap = await loadBitmap(file);
+  } catch (err) {
+    if (/Could not read that image/i.test(err.message)) throw err;
+    throw new Error("Could not read that image. Please choose a JPEG or PNG photo.");
+  }
   const sourceWidth = bitmap.width;
   const sourceHeight = bitmap.height;
   const scale = Math.min(1, maxEdge / Math.max(sourceWidth, sourceHeight));

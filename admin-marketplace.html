@@ -150,6 +150,13 @@
             <p class="hint">Approving sets the user's seller flag, which is what allows them to post items. Reject with a reason so they can fix it.</p>
             <div id="kycQueue"></div>
         </div>
+        <div class="card">
+            <h3>Restore seller access</h3>
+            <p class="hint">Approved applications from before the seller flag existed — or approved directly in the Firebase console — can leave a seller unable to post items. Scan them and restore the flag in one click.</p>
+            <button class="btn small ghost" id="scanSellerAccess" type="button">Check approved sellers</button>
+            <div id="sellerAccessMsg"></div>
+            <div id="sellerAccessList"></div>
+        </div>
     </div>
 
     <!-- ---------------- LISTINGS ---------------- -->
@@ -319,7 +326,7 @@
 
 <script type="module">
 
-import { auth, onAuthStateChanged, firestoreErrorHtml, firestoreErrorSummary } from "./js/firebase.js";
+import { auth, db, doc, getDoc, onAuthStateChanged, firestoreErrorHtml, firestoreErrorSummary } from "./js/firebase.js";
 import { adminStatus, showAccessCheckFailure } from "./js/admin.js";
 import { fileToBase64 } from "./js/image.js";
 import { loadSettings, saveSettings, loadMarketplaceBanners, saveMarketplaceBanners, loadDashboardBanners, saveDashboardBanners, loadMarketplaceBannerAnalytics, savePublicSocialLinks, formatNaira, formatDate, watchAllTransactions } from "./js/wallet.js";
@@ -327,6 +334,8 @@ import { normalizeMarketplaceBanners, normalizeMarketplaceBannerLink, createMark
 import {
     CATEGORIES,
     STATUS_LABEL,
+    listApprovedKyc,
+    grantSellerAccess,
     watchAllOrders,
     watchAllListings,
     watchKycQueue,
@@ -729,6 +738,68 @@ $("kycQueue").addEventListener("click", async (e) => {
     } catch (err) {
         console.error(err);
         alert(firestoreErrorSummary(err, "that application"));
+    }
+});
+
+$("scanSellerAccess").addEventListener("click", async () => {
+    const btn = $("scanSellerAccess");
+    btn.disabled = true;
+    btn.textContent = "Checking…";
+    $("sellerAccessMsg").innerHTML = "";
+    $("sellerAccessList").innerHTML = "";
+    try {
+        const approved = await listApprovedKyc();
+        const missing = [];
+        for (const application of approved) {
+            if (!application.uid) continue;
+            const snap = await getDoc(doc(db, "users", application.uid));
+            const profile = snap.exists() ? snap.data() : null;
+            if (!profile || profile.isSeller !== true) {
+                missing.push({ uid: application.uid, email: application.email || profile?.email || "" });
+            }
+        }
+        $("sellerAccessList").innerHTML = missing.length
+            ? missing.map((s) => `
+                <div class="app">
+                    <div class="body">
+                        <div class="nm">${esc(s.email || s.uid)}</div>
+                        <div class="mt">Approved verification, but no seller flag on the user profile.</div>
+                        <div class="acts">
+                            <button class="btn small good" data-grant-access="${esc(s.uid)}">Restore seller access</button>
+                        </div>
+                    </div>
+                </div>`).join("")
+            : '<div class="notice good">Every approved seller has marketplace permission.</div>';
+        if (missing.length) {
+            $("sellerAccessMsg").innerHTML =
+                `<div class="notice warn">${missing.length} approved seller${missing.length === 1 ? "" : "s"} missing marketplace permission.</div>`;
+        }
+    } catch (err) {
+        console.error(err);
+        $("sellerAccessMsg").innerHTML =
+            `<div class="notice bad">${esc(firestoreErrorSummary(err, "approved sellers"))}</div>`;
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "Check approved sellers";
+    }
+});
+
+$("sellerAccessList").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-grant-access]");
+    if (!btn) return;
+    btn.disabled = true;
+    btn.textContent = "Restoring…";
+    try {
+        await grantSellerAccess(btn.dataset.grantAccess, adminUser);
+        btn.outerHTML = '<span class="chip">access restored</span>';
+        $("sellerAccessMsg").innerHTML =
+            '<div class="notice good">Seller permission restored. They can post items now.</div>';
+    } catch (err) {
+        console.error(err);
+        btn.disabled = false;
+        btn.textContent = "Restore seller access";
+        $("sellerAccessMsg").innerHTML =
+            `<div class="notice bad">${esc(firestoreErrorSummary(err, "that seller's permission"))}</div>`;
     }
 });
 

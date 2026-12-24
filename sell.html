@@ -116,7 +116,7 @@
             </div>
             <div class="field">
                 <label for="fLowStock">Show “Only X left” when stock reaches</label>
-                <input type="number" id="fLowStock" min="1" step="1" value="3" inputmode="numeric">
+                <input type="number" id="fLowStock" min="1" max="99" step="1" value="3" inputmode="numeric">
                 <div class="tip">The reminder is shown only when actual available stock is at or below this number.</div>
             </div>
 
@@ -223,7 +223,7 @@
 
 import {
     auth, db, doc, onSnapshot, onAuthStateChanged,
-    firestoreErrorHtml, firestoreErrorSummary
+    firestoreErrorHtml, firestoreErrorSummary, isPermissionDenied
 } from "./js/firebase.js";
 import { STATES, lgasFor } from "./js/data/nigeria.js";
 import { fileToBase64 } from "./js/image.js";
@@ -233,6 +233,7 @@ import {
     ID_TYPES,
     submitKyc,
     watchMyKyc,
+    watchMyProfile,
     createListing,
     updateListing,
     setListingStatus,
@@ -253,6 +254,7 @@ const esc = (v) =>
 
 let currentUser = null;
 let kyc = null;
+let sellerProfile = null;
 let myListings = [];
 let sellerOrders = [];
 let promotionRequests = [];
@@ -284,6 +286,18 @@ function start() {
         console.error("Could not load the verification record:", err);
         $("kycCard").innerHTML =
             `<div class="empty">${firestoreErrorHtml(err, "your verification record")}</div>`;
+    });
+
+    /* The listing rules check users/{uid}.isSeller, not just kyc.status.
+       Reading the profile too lets us explain an approved-but-unflagged
+       seller instead of letting every upload die with permission-denied. */
+    watchMyProfile((value) => {
+        sellerProfile = value;
+        renderBanner();
+    }, (err) => {
+        console.error("Could not load your seller profile:", err);
+        sellerProfile = null;
+        renderBanner();
     });
 
     watchMyListings((rows) => {
@@ -378,7 +392,7 @@ function updateInstallmentFields() {
 }
 
 function isApproved() {
-    return kyc && kyc.status === "approved";
+    return Boolean(kyc && kyc.status === "approved" && sellerProfile && sellerProfile.isSeller === true);
 }
 
 /* ------------------------------------------------------------------ */
@@ -403,6 +417,13 @@ function renderBanner() {
             '<div class="notice bad">Your verification was rejected' +
             (kyc.rejectionReason ? `: ${esc(kyc.rejectionReason)}` : "") +
             ". Update your details under the <b>Verification</b> tab and resubmit.</div>";
+        return;
+    }
+    if (sellerProfile && sellerProfile.isSeller !== true) {
+        $("kycBanner").innerHTML =
+            '<div class="notice bad">Your verification is approved, but the <b>seller permission</b> ' +
+            "is missing on your account. Tell MailMart support to restore seller access; " +
+            "until then Firestore will refuse every product upload.</div>";
         return;
     }
     $("kycBanner").innerHTML =
@@ -568,7 +589,10 @@ $("imageInput").addEventListener("change", async (e) => {
         $("dropLabel").textContent = `${itemImages.length} of 4 photos selected`;
         $("newMsg").innerHTML = "";
     } catch (err) {
-        $("newMsg").innerHTML = `<div class="notice bad">${esc(err.message)}</div>`;
+        const hint = /Could not read that image/i.test(err.message)
+            ? " Use a JPEG or PNG photo (iPhone HEIC images may need converting first)."
+            : "";
+        $("newMsg").innerHTML = `<div class="notice bad">${esc(err.message)}${esc(hint)}</div>`;
     } finally {
         $("imageInput").disabled = false;
         e.target.value = "";
@@ -590,6 +614,11 @@ $("fOverrides").addEventListener("change", () => {
 $("postBtn").addEventListener("click", async () => {
     const btn = $("postBtn");
 
+    if (kyc && kyc.status === "approved" && sellerProfile && sellerProfile.isSeller !== true) {
+        return postFail(
+            "Your verification is approved but seller permission is missing on your account. Ask MailMart support to restore seller access."
+        );
+    }
     if (!isApproved()) {
         return postFail(
             "You need to be verified before you can post. Complete the Verification tab and wait for approval."
@@ -603,7 +632,7 @@ $("postBtn").addEventListener("click", async () => {
     const price = Number($("fPrice").value);
     const discountPrice = Number($("fDiscount").value) || 0;
     const deliveryDefault = Number($("fDelivery").value) || 0;
-    const lowStockThreshold = Math.max(1, Math.floor(Number($("fLowStock").value) || 3));
+    const lowStockThreshold = Math.min(99, Math.max(1, Math.floor(Number($("fLowStock").value) || 3)));
     const installmentEnabled = $("fInstallments").checked;
     const installmentUnit = $("fInstallmentUnit").value === "month" ? "month" : "week";
     const installmentCount = Math.floor(Number($("fInstallmentCount").value) || 0);
@@ -673,15 +702,18 @@ $("postBtn").addEventListener("click", async () => {
         switchTab("listings");
     } catch (err) {
         console.error(err);
-        postFail(firestoreErrorSummary(err, "that listing"));
+        postFail(firestoreErrorSummary(err, "that listing"), err);
     } finally {
         btn.disabled = false;
         btn.textContent = "Post item";
     }
 });
 
-function postFail(message) {
-    $("newMsg").innerHTML = `<div class="notice bad">${esc(message)}</div>`;
+function postFail(message, err = null) {
+    const setupLink = err && isPermissionDenied(err)
+        ? ' <a href="setup-check.html">Run the setup check →</a>'
+        : "";
+    $("newMsg").innerHTML = `<div class="notice bad">${esc(message)}${setupLink}</div>`;
 }
 
 function resetForm() {
