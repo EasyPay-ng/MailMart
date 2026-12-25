@@ -852,6 +852,24 @@ The deployed ruleset now answers that case with `documentMissing()`, and
 exist yet)** — the one check that tells this failure apart from a ruleset that
 was never deployed.
 
+### Known limit: a settlement can exhaust the rules expression budget
+
+Firestore allows roughly 1000 expressions per request, shared by every write in
+a transaction. `settleOrderPayment()` updates the order, both wallets, the
+payment row and the listing, and writes the payout plus referral rows; each of
+those documents is checked by rules that resolve several `get()`/`getAfter()`
+accesses, which the settlement can push past the limit. Firestore then answers
+`permission-denied` with *"Unable to evaluate the expression as the maximum of
+1000 expressions to evaluate has been reached"*. The transactions `create` rule
+is written as one statement per ledger-row shape so evaluation stops at the
+first match instead of resolving every branch, which keeps most writes well
+inside the budget; the two settlement flows exercised by
+`npm run test:rules` (*full checkout → … → reward release* and *four-week
+plans*) still hit it, and that is what the `Rules tests` job reports. Treat a
+`permission-denied` during **approve payment** on Marketplace Admin as this
+limit rather than an account problem, and split that settlement into smaller
+transactions if it shows up in production.
+
 ### "Sellers can't upload products"
 
 Posting an item requires **both** `kyc/{uid}.status == 'approved'` and
