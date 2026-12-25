@@ -34,7 +34,10 @@ jobs:
         run: |
           set -o pipefail
           if ! npm run test:rules 2>&1 | tee "$RUNNER_TEMP/rules.log"; then
-            summary=$( (grep -E "^not ok|^# (tests|pass|fail) " "$RUNNER_TEMP/rules.log" || tail -30 "$RUNNER_TEMP/rules.log") | head -60 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            # Include the assertion detail (error name/message) with each
+            # failing test, so the annotation says *why* it failed and nobody
+            # has to download the full log to find out.
+            summary=$( (grep -E "^not ok|^ +error: \||^ +message:|^# (tests|pass|fail) " "$RUNNER_TEMP/rules.log" || tail -30 "$RUNNER_TEMP/rules.log") | head -60 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=Rules tests failed::$summary"
             exit 1
           fi
