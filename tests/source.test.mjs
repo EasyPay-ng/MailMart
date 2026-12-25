@@ -474,3 +474,24 @@ test("notification surfaces are wired together (bell, email and web push deliver
   const rules = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
   assert.match(rules, /match \/pushSubscriptions\/\{userId\}\/devices\/\{deviceId\}/);
 });
+
+test("every read rule that inspects stored data answers a missing document", async () => {
+  const rules = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
+  assert.match(rules, /function documentMissing\(\) \{\s*return resource == null;/, "documentMissing() helper");
+  /* A `get` for a document that does not exist has a null resource. A rule
+     that dereferences resource.data then raises an error, which the rules
+     engine treats as a denial — Firestore answers permission-denied for
+     "nothing is stored here yet", which a client cannot distinguish from a
+     real refusal. Every get/read rule that reads stored fields must therefore
+     handle the missing case first. (`list` rules are excluded: a query always
+     yields existing documents, and the query constraints are what the rule
+     must match.) */
+  const unprotected = [];
+  for (const match of rules.matchAll(/allow (?:read|get)(?!\s*,)[^;]*;/g)) {
+    const statement = match[0];
+    if (!statement.includes("resource.data")) continue;
+    if (statement.includes("documentMissing()") || statement.includes("resource == null")) continue;
+    unprotected.push(`${rules.slice(0, match.index).split("\n").length}: ${statement.split("\n")[0].trim()}`);
+  }
+  assert.deepEqual(unprotected, [], "read rules that would answer permission-denied for a missing document");
+});

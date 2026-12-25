@@ -99,3 +99,67 @@ test("image helper falls back from createImageBitmap and gives a clear format er
   await assert.rejects(module.namespace.fileToBase64({ type: "image/heic" }),
     /Could not read that image\. Please choose a JPEG or PNG photo/);
 });
+
+const listingDraft = {
+  title: "Lenovo IdeaPad S110 Mini Laptop – 2GB", description: "Works, charger included",
+  category: "Computers & Laptops", image: "data:image/jpeg;base64," + "a".repeat(1000),
+  gallery: [], variants: [], price: 85000, discountPrice: 0, stock: 1, lowStockThreshold: 3,
+  deliveryDefault: 1500, deliveryByState: {}, fulfillmentMode: "seller",
+  deliveryEtaDays: 3, installmentEnabled: false, installmentCount: 0, installmentMonths: 0,
+  installmentDelivery: "after_full", warehouseRequired: false, warehouseVerified: false
+};
+
+test("a verified seller with a funded wallet pays the listing fee and the item is posted", async () => {
+  const seller = { uid: "seller", email: "seller@example.com" };
+  const app = await createApp({
+    "users/seller": { ...profile("seller", 1000), isSeller: true },
+    "settings/platform": { listingFee: 250 }
+  }, { user: seller });
+  const market = await app.load("js/marketplace.js");
+
+  const ref = await market.createListing(listingDraft);
+
+  const stored = app.data("listings/" + ref.id);
+  assert.equal(stored.status, "active");
+  assert.equal(stored.listingFeePaid, 250);
+  assert.equal(stored.sellerUid, "seller");
+
+  const wallet = app.data("users/seller");
+  assert.equal(wallet.balance, 750);
+  assert.equal(wallet.lastListingFeeId, ref.id);
+
+  const fee = app.data("transactions/listing_fee_" + ref.id);
+  assert.equal(fee.type, "listing_fee");
+  assert.equal(fee.direction, "debit");
+  assert.equal(fee.status, "completed");
+  assert.equal(fee.amount, 250);
+  assert.equal(fee.listingId, ref.id);
+  assert.equal(fee.uid, "seller");
+  assert.equal(fee.balanceAfter, 750);
+
+  /* Nothing else was written: the post is one transaction (wallet, ledger row
+     and listing), and it never reads the ledger row it is about to create.
+     A transaction read of a document that does not exist is refused by the
+     rules, so that pre-read is what turned a paid post into permission-denied. */
+  const paths = Object.keys(app.all()).sort();
+  assert.deepEqual(paths, [
+    "listings/" + ref.id, "settings/platform", "transactions/listing_fee_" + ref.id, "users/seller"
+  ]);
+  const source = await fs.readFile(path.join(root, "js/marketplace.js"), "utf8");
+  const createListingSource = source.slice(source.indexOf("export async function createListing"),
+    source.indexOf("export async function updateListing"));
+  assert.doesNotMatch(createListingSource, /t\.get\(feeRef\)/);
+});
+
+test("a wallet that cannot cover the listing fee is told so before anything is written", async () => {
+  const seller = { uid: "seller", email: "seller@example.com" };
+  const app = await createApp({
+    "users/seller": { ...profile("seller", 100), isSeller: true },
+    "settings/platform": { listingFee: 250 }
+  }, { user: seller });
+  const market = await app.load("js/marketplace.js");
+
+  await assert.rejects(market.createListing(listingDraft), /needs .*250.* to post this listing/i);
+  assert.equal(app.data("users/seller").balance, 100);
+  assert.deepEqual(Object.keys(app.all()).sort(), ["settings/platform", "users/seller"]);
+});

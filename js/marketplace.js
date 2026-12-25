@@ -311,8 +311,14 @@ export async function createListing(values, { skipFee = false } = {}) {
         const currentBalance = Number(profile.data().balance || 0);
         if (!Number.isFinite(currentBalance) || currentBalance < fee) throw new Error(`Your wallet needs ${formatNaira(fee)} to post this listing.`);
         const feeRef = doc(db, TRANSACTIONS, "listing_fee_" + listingRef.id);
-        const previousFee = await t.get(feeRef);
-        if (previousFee.exists()) throw new Error("A fee record already exists for this listing.");
+        /* No existence pre-read here. `listingRef` is a brand new document id
+           minted in this call, so no fee row can belong to it yet, and a
+           transaction read of a document that does not exist is answered with
+           permission-denied by the rules (an access rule that looks at
+           resource.data has nothing to look at). That turned every paid post
+           into "Firestore refused the request" for sellers whose wallet was
+           funded. The ledger is append-only under the rules: a row that did
+           exist would be an update, which `adminSettlement()` refuses. */
         const balanceAfter = round2(currentBalance - fee);
         const now = serverTimestamp();
         t.update(userRef, { balance: balanceAfter, updatedAt: now, lastListingFeeId: listingRef.id });
