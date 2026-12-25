@@ -490,3 +490,69 @@ test("push subscriptions are private to their owner and must be well formed", as
   await assertFails(sdk.getDoc(ref(admin.uid)));
   await assertSucceeds(sdk.deleteDoc(ref("buyer")));
 });
+
+test("a get for a document that does not exist yet is answered instead of refused", async () => {
+  const sellerDb = database("seller");
+  /* A client that asks "is this row already there?" must not be told
+     permission-denied: a missing document is not a refusal. Everything the
+     pages check before writing depends on this — a listing fee row, an
+     instalment request, a buyer's cancellation. */
+  const missingFee = await assertSucceeds(sdk.getDoc(sdk.doc(sellerDb, "transactions/listing_fee_not-created-yet")));
+  assert.equal(missingFee.exists(), false);
+  const missingCancellation = await assertSucceeds(sdk.getDoc(sdk.doc(sellerDb, "cancellationRequests/no-such-order")));
+  assert.equal(missingCancellation.exists(), false);
+  const missingPromotion = await assertSucceeds(sdk.getDoc(sdk.doc(sellerDb, "promotionRequests/no-such-request")));
+  assert.equal(missingPromotion.exists(), false);
+
+  /* Answering the absence of a document must not open the collection up:
+     signed-out callers are still refused, and a row that does exist stays
+     private to its owner. */
+  await assertFails(sdk.getDoc(sdk.doc(database(null), "transactions/listing_fee_not-created-yet")));
+  await seed({ "transactions/deposit-of-someone-else": { uid: "buyer", type: "deposit", status: "pending", amount: 500 } });
+  await assertFails(sdk.getDoc(sdk.doc(sellerDb, "transactions/deposit-of-someone-else")));
+  await assertSucceeds(sdk.getDoc(sdk.doc(database("buyer"), "transactions/deposit-of-someone-else")));
+});
+
+test("a verified seller posts a paid listing in one transaction: flag, fee charge, ledger row and item", async () => {
+  await seed({
+    "users/seller": { ...profile("seller", 1000), isSeller: true },
+    "settings/platform": { serviceFee: 50, listingFee: 250 }
+  });
+  const seller = await client("seller");
+  const market = await seller.load("js/marketplace.js");
+  const ref = await assertSucceeds(market.createListing({
+    title: "Lenovo IdeaPad S110 Mini Laptop – 2GB", description: "Works, charger included",
+    category: "Computers & Laptops", image: "data:image/jpeg;base64," + "a".repeat(1000),
+    gallery: [], variants: [], price: 85000, discountPrice: 0, stock: 1, lowStockThreshold: 3,
+    deliveryDefault: 1500, deliveryByState: {}, fulfillmentMode: "seller", deliveryEtaDays: 3,
+    installmentEnabled: false, installmentCount: 0, installmentMonths: 0, installmentDelivery: "after_full",
+    warehouseRequired: false, warehouseVerified: false
+  }));
+  const stored = (await sdk.getDoc(sdk.doc(seller.db, "listings", ref.id))).data();
+  assert.equal(stored.status, "active");
+  assert.equal(stored.listingFeePaid, 250);
+  const wallet = (await sdk.getDoc(sdk.doc(seller.db, "users/seller"))).data();
+  assert.equal(wallet.balance, 750);
+  assert.equal(wallet.lastListingFeeId, ref.id);
+  const fee = (await sdk.getDoc(sdk.doc(seller.db, "transactions", "listing_fee_" + ref.id))).data();
+  assert.equal(fee.type, "listing_fee");
+  assert.equal(fee.status, "completed");
+  assert.equal(fee.amount, 250);
+  assert.equal(fee.balanceAfter, 750);
+
+  // The ledger row is append-only: a seller cannot re-price or re-point it.
+  await assertFails(sdk.updateDoc(sdk.doc(seller.db, "transactions", "listing_fee_" + ref.id), { amount: 1, updatedAt: now() }));
+
+  // And a verified seller without the flag is still refused, so the fee-only
+  // path cannot be used to post without marketplace approval.
+  await seed({ "users/outsider": { ...profile("outsider", 1000), isSeller: false } });
+  const outsider = await client("outsider");
+  const outsiderMarket = await outsider.load("js/marketplace.js");
+  await assertFails(outsiderMarket.createListing({
+    title: "Phone", description: "Good condition", category: "Phones",
+    image: "data:image/jpeg;base64," + "a".repeat(1000), gallery: [], variants: [],
+    price: 50000, discountPrice: 0, stock: 1, lowStockThreshold: 3,
+    deliveryDefault: 500, deliveryByState: {}, fulfillmentMode: "seller", deliveryEtaDays: 3,
+    installmentEnabled: false, warehouseRequired: false, warehouseVerified: false
+  }));
+});

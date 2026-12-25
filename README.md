@@ -828,6 +828,30 @@ produce it, in the order they are worth checking:
    `js/admin.js` and `adminEmails()` in `firestore.rules`, or the `isAdmin` /
    `isSeller` / `isSubAdmin` fields on the user's document.
 
+### "Firestore refused the request" for anything that checks a row first
+
+Several writes need to know whether a related document exists yet, and they ask
+inside a transaction:
+
+| Page | Reads | Meaning |
+| --- | --- | --- |
+| `sell.html` | `transactions/listing_fee_{listing}` | has this listing been charged already? |
+| `orders.html` | `transactions/{order}_month_{n}` | was this instalment request already raised? |
+| `orders.html`, `sell.html` | `cancellationRequests/{order}` | has the buyer filed a cancellation? |
+| `sell.html` | `promotionRequests/{request}` | is a promotion already pending? |
+| `wallet.html` | `transactions/order_refund_{order}` | has this order been refunded? |
+
+A `get` for a document that is **not there** carries `resource == null`, and a
+read rule that says `resource.data.uid == uid()` then raises an error — which
+the rules engine treats as a denial. Firestore therefore answered
+`permission-denied` for "nothing exists at this id yet", and because the read is
+part of a transaction, the entire write was abandoned: the page reported
+"Firestore refused the request for this account" for a perfectly valid account.
+The deployed ruleset now answers that case with `documentMissing()`, and
+`setup-check.html` reports it as **Existence checks (a document that does not
+exist yet)** — the one check that tells this failure apart from a ruleset that
+was never deployed.
+
 ### "Sellers can't upload products"
 
 Posting an item requires **both** `kyc/{uid}.status == 'approved'` and
@@ -848,6 +872,23 @@ one of those is missing the upload fails:
   permission error. Under **Marketplace Admin → Verification → Restore seller
   access**, click *Check approved sellers* and then *Restore seller access*
   for each affected account.
+* **A listing fee is set and the deployed rules cannot answer "does this row
+  exist yet?"** `createListing()` charges the configured `settings/platform`
+  `listingFee` in the same transaction that creates the listing, so it used to
+  read `transactions/listing_fee_{listingId}` first to make sure no fee row was
+  already there. That document cannot exist (the listing id is minted in the
+  same call), and a read rule that inspects `resource.data` has nothing to
+  inspect for a missing document — the rules engine treats the error as a
+  denial, so the whole transaction returned `permission-denied`. The visible
+  symptom was a **verified seller whose wallet was funded** still being told
+  "Firestore refused the request for this account" while posting, with no
+  listing created and no fee charged. Two changes fixed it:
+  `createListing()` no longer pre-reads the ledger row (the rules already keep
+  that collection append-only), and every `get`/`read` rule that looks at
+  `resource.data` now answers a missing document through `documentMissing()` —
+  the same statement `setup-check.html` probes under **Existence checks**.
+  Post a test item for a seller with ₦0 balance and no fee configured, then
+  again with a fee configured and a funded wallet, to confirm both paths.
 * **Listing fee / photo format.** When a listing fee is set, the seller must
   fund their wallet first. Product photos must be JPEG/PNG (browsers generally
   cannot decode iPhone HEIC files); `js/image.js` gives a clear message and

@@ -387,6 +387,26 @@ onAuthStateChanged(auth, async (user) => {
         return "The signed-in read the app expects was allowed — the deployed ruleset is live.";
     });
 
+    /* 1b. Can a signed-in client ask "is this row already there?" — the
+       existence checks the pages run inside a transaction (the listing-fee
+       row for a brand new listing, the next instalment request, the buyer's
+       cancellation). A read rule that dereferences resource.data answers a
+       missing document with permission-denied, which the page cannot tell
+       apart from a refusal of the account itself: posting, paying an
+       instalment and marking an order shipped all fail with "Firestore
+       refused the request". This one read is what tells the two apart. */
+    await probe("Existence checks (a document that does not exist yet)", async () => {
+        const snap = await getDoc(doc(db, "transactions", "listing_fee_setup_check"));
+        if (snap.exists()) {
+            throw Object.assign(
+                new Error("Something is stored at transactions/listing_fee_setup_check. Remove it and re-run."),
+                { code: "app/unexpected-document" }
+            );
+        }
+        return "Answered <i>not found</i> rather than <code>permission-denied</code>, so posting a paid " +
+               "listing, requesting an instalment and dispatching an order can check for existing rows.";
+    });
+
     /* 2. The caller's own profile document and the flags the app keys off. */
     let profile = null;
     await probe("Own profile document (users/{uid})", async () => {

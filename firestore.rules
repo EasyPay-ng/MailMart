@@ -71,6 +71,26 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(uid())).data.isSubAdmin == true;
     }
 
+    // A `get` for a document that is not there yet has a null resource.
+    //
+    // Every read rule below that looks at resource.data therefore has to say
+    // what happens in that case. If it does not, reading a missing document
+    // raises an error, and the rules engine treats any error as a denial: the
+    // client is told `permission-denied` for "nothing exists at this id yet",
+    // which it cannot tell apart from a genuine refusal of the caller's data.
+    //
+    // Clients ask that question legitimately — a seller's transaction checks
+    // whether the listing-fee row for a brand new listing already exists, a
+    // buyer checks whether an instalment request was already raised, a seller
+    // checks whether the buyer filed a cancellation before dispatch. Those
+    // reads are part of a transaction, so a denial aborts the whole write and
+    // surfaces as "Firestore refused the request" even though nothing is
+    // wrong with the account. Missing-document reads are scoped to signed-in
+    // callers and return an empty snapshot, so they reveal no stored data.
+    function documentMissing() {
+      return resource == null;
+    }
+
     // ---------- money ------------------------------------------------------
     // Prices are IEEE doubles on both sides of the wire. The browser rounds its
     // quote to the nearest kobo before storing it, so the server recomputes the
@@ -285,7 +305,11 @@ service cloud.firestore {
           && request.resource.data.verifiedAt == request.time
           && request.resource.data.updatedAt == request.time;
       }
-      allow read: if signedIn() && (refereeId == uid() || isAdmin() || resource.data.referrerUid == uid());
+      // Split from `read` so that a missing document can be answered for a
+      // `get` without loosening the constrained query a `list` must send.
+      allow get: if signedIn()
+        && (documentMissing() || refereeId == uid() || isAdmin() || resource.data.referrerUid == uid());
+      allow list: if signedIn() && (refereeId == uid() || isAdmin() || resource.data.referrerUid == uid());
       allow create: if signedIn() && newReferral();
       allow update: if signedIn() && (adminMilestone() || firstDelivery() || ownVerification());
       allow delete: if false;
@@ -339,7 +363,8 @@ service cloud.firestore {
         let pair = 'purchase_referral_' + resource.data.refereeUid;
         return getAfter(/databases/$(database)/documents/referralClaims/$(pair)).data.status == 'completed';
       }
-      allow read: if signedIn() && (isAdmin() || resource.data.uid == uid());
+      allow get: if signedIn() && (documentMissing() || isAdmin() || resource.data.uid == uid());
+      allow list: if signedIn() && (isAdmin() || resource.data.uid == uid());
       allow create: if isAdmin() && request.resource.data.keys().hasOnly([
           'type', 'uid', 'refereeUid', 'referrerUid', 'sourceKind', 'sourceId', 'sourceType',
           'amount', 'baseAmount', 'ratePercent', 'reference', 'status', 'createdBy', 'createdAt', 'updatedAt'])
@@ -451,7 +476,9 @@ service cloud.firestore {
       }
 
       // A seller sees their own submission; the desk sees the whole queue.
-      allow read: if signedIn()
+      allow get: if signedIn()
+        && (documentMissing() || resource.data.uid == uid() || isAdmin() || isSubAdmin());
+      allow list: if signedIn()
         && (resource.data.uid == uid() || isAdmin() || isSubAdmin());
 
       // New mails must arrive unclaimed and awaiting verification, so the
@@ -862,7 +889,11 @@ service cloud.firestore {
               || (d.type == 'lifetime_commission' && lifetimeRewardMatches()));
       }
 
-      allow read: if signedIn()
+      // The fee/instalment/refund existence checks the pages run inside a
+      // transaction are `get`s for rows that usually do not exist yet.
+      allow get: if signedIn()
+        && (documentMissing() || isAdmin() || resource.data.uid == uid());
+      allow list: if signedIn()
         && (isAdmin() || resource.data.uid == uid());
 
       allow create: if signedIn() && (ownPendingRequest() || adminLedgerEntry() || adminRewardEntry() || adminServiceEntry() || adminPromotionDebit() || sellerListingFeeDebit());
@@ -1037,7 +1068,8 @@ service cloud.firestore {
                   && tx.promotionRequestId == requestId && tx.uid == resource.data.uid
                   && tx.amount == resource.data.amount && tx.listingId == resource.data.listingId));
       }
-      allow read: if signedIn() && (isAdmin() || resource.data.uid == uid());
+      allow get: if signedIn() && (documentMissing() || isAdmin() || resource.data.uid == uid());
+      allow list: if signedIn() && (isAdmin() || resource.data.uid == uid());
       allow create: if signedIn() && newPromotionRequest();
       allow update: if signedIn() && promotionDecision();
       allow delete: if false;
@@ -1092,7 +1124,10 @@ service cloud.firestore {
                   && tx.amount == order.refundAmount && order.refundFee == 0
                   && buyer.balance == get(/databases/$(database)/documents/users/$(resource.data.buyerUid)).data.balance + tx.amount));
       }
-      allow read: if signedIn() && (isAdmin() || resource.data.buyerUid == uid() || resource.data.sellerUid == uid());
+      // Dispatch and instalment requests read this row before it exists to
+      // find out whether the buyer has filed a cancellation.
+      allow get: if signedIn() && (documentMissing() || isAdmin() || resource.data.buyerUid == uid() || resource.data.sellerUid == uid());
+      allow list: if signedIn() && (isAdmin() || resource.data.buyerUid == uid() || resource.data.sellerUid == uid());
       allow create: if signedIn() && validCancellationRequest();
       allow update: if signedIn() && (cancellationDecision()
         || (resource.data.status == 'rejected' && validCancellationRequest()));
@@ -1289,7 +1324,9 @@ service cloud.firestore {
               || (resource.data.status == 'shipped' && fullyPaid() && validDeliveryProof() && completionRecordsReferral()));
       }
 
-      allow read: if signedIn()
+      allow get: if signedIn()
+        && (documentMissing() || resource.data.buyerUid == uid() || resource.data.sellerUid == uid() || isAdmin());
+      allow list: if signedIn()
         && (resource.data.buyerUid == uid() || resource.data.sellerUid == uid() || isAdmin());
       allow create: if signedIn() && ownOrder();
       // Attribution, price and payment reference are immutable even for an
@@ -1401,7 +1438,8 @@ service cloud.firestore {
               && d.transferReference is string && d.transferReference.size() <= 800))
           && d.reviewedBy == adminActor() && d.reviewedAt == request.time && d.updatedAt == request.time;
       }
-      allow read: if signedIn() && (isAdmin() || resource.data.uid == uid());
+      allow get: if signedIn() && (documentMissing() || isAdmin() || resource.data.uid == uid());
+      allow list: if signedIn() && (isAdmin() || resource.data.uid == uid());
       allow create: if signedIn() && newRequest();
       allow update: if signedIn() && (decision() || (resource.data.uid == uid() && resource.data.status == 'pending'
         && request.resource.data.status == 'cancelled' && request.resource.data.updatedAt == request.time
@@ -1436,7 +1474,8 @@ service cloud.firestore {
               || (resource.data.status == 'awaiting_code' && d.status == 'refunded' && d.reviewedBy == adminActor()
                   && getAfter(/databases/$(database)/documents/transactions/$(refundId)).data.amount == resource.data.amount));
       }
-      allow read: if signedIn() && (isAdmin() || resource.data.uid == uid());
+      allow get: if signedIn() && (documentMissing() || isAdmin() || resource.data.uid == uid());
+      allow list: if signedIn() && (isAdmin() || resource.data.uid == uid());
       allow create: if signedIn() && rentalRequest();
       allow update: if signedIn() && (rentalDecision() || (resource.data.uid == uid() && resource.data.status == 'pending'
         && request.resource.data.status == 'cancelled' && request.resource.data.updatedAt == request.time
@@ -1453,7 +1492,8 @@ service cloud.firestore {
       allow delete: if false;
     }
     match /rentalCodes/{rentalId} {
-      allow get: if signedIn() && (isAdmin() || resource.data.uid == uid()) && request.time < resource.data.expiresAt;
+      allow get: if signedIn()
+        && (documentMissing() || ((isAdmin() || resource.data.uid == uid()) && request.time < resource.data.expiresAt));
       allow list: if false;
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['uid', 'rentalId', 'code', 'expiresAt', 'createdAt'])
         && request.resource.data.rentalId == rentalId
