@@ -363,9 +363,13 @@ test("real four-week plans enforce warehouse verification, dynamic amounts, stoc
   await assertFails(sdk.updateDoc(sdk.doc(buyer.db, "orders", id), { totalPaid: 1350, installmentsPaid: 4, updatedAt: now() }));
   await assertSucceeds(adminMarket.settleOrderPayment({ ...placed, id }, admin, placed.paymentTxId));
   assert.equal((await sdk.getDoc(sdk.doc(a.db, "users/seller"))).data().balance, 525);
-  await assertFails(sellerMarket.advanceOrder({ id }, "shipped", "seller@example.com"));
+  /* The page explains the block itself, and the rules refuse the same write
+     when it is attempted directly: delivery before the final instalment. */
+  await assert.rejects(sellerMarket.advanceOrder({ id }, "shipped", "seller@example.com"), /fully paid before delivery/);
+  await assertFails(sdk.updateDoc(sdk.doc(seller.db, "orders", id), { status: "shipped", shippedAt: now(), updatedAt: now() }));
   await assert.rejects(sellerMarket.saveOrderDeliveryProof(id, { photo: "x".repeat(300), signature: "y".repeat(150), recipientName: "Buyer" }), /full payment/);
-  await assertFails(market.advanceOrder({ id }, "completed", "buyer@example.com"));
+  await assert.rejects(market.advanceOrder({ id }, "completed", "buyer@example.com"), /cannot make this status change/);
+  await assertFails(sdk.updateDoc(sdk.doc(buyer.db, "orders", id), { status: "completed", completedAt: now(), updatedAt: now() }));
   await assertFails(sdk.setDoc(sdk.doc(buyer.db, "transactions", id + "_month_2"), {
     type: "order_payment", direction: "debit", status: "pending", uid: "buyer", email: "buyer@example.com",
     amount: 1, installmentNumber: 2, orderId: id, reference: "Tampered installment price", createdAt: now(), updatedAt: now()

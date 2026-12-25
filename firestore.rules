@@ -896,7 +896,19 @@ service cloud.firestore {
       allow list: if signedIn()
         && (isAdmin() || resource.data.uid == uid());
 
-      allow create: if signedIn() && (ownPendingRequest() || adminLedgerEntry() || adminRewardEntry() || adminServiceEntry() || adminPromotionDebit() || sellerListingFeeDebit());
+      // One statement per kind of ledger row. The rules engine evaluates these
+      // in order and stops at the first that grants access, so a multi-write
+      // settlement (buyer debit, seller payout, referral claims, stock) never
+      // has to resolve every branch's get()/getAfter() accesses at once. A
+      // single OR chain over six of them can exhaust the 1000-expression
+      // budget, which comes back as permission-denied for an administrator
+      // settling an order that is otherwise entirely valid.
+      allow create: if signedIn() && ownPendingRequest();
+      allow create: if signedIn() && adminLedgerEntry();
+      allow create: if signedIn() && adminRewardEntry();
+      allow create: if signedIn() && adminServiceEntry();
+      allow create: if signedIn() && adminPromotionDebit();
+      allow create: if signedIn() && sellerListingFeeDebit();
       allow update: if signedIn() && adminSettlement();
       allow delete: if false;
     }
