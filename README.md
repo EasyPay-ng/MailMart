@@ -719,6 +719,43 @@ short chime plays. A presence heartbeat records who has had the desk open in
 the last two minutes, so both the desk and the team page show who is actually
 there rather than who merely has permission.
 
+### Working the queue on **Sales Review** (`admin.html`)
+
+A sale document carries the mailbox being sold (`email`), its password and the
+seller's `uid` — but no phone number. The contact details an administrator
+needs when the seller has gone quiet live on `users/{uid}`, so the page reads
+that profile once per seller (only an administrator may read another member's
+profile under the rules) and renders it on the card:
+
+* **Seller** — display name, falling back to the username and then the email.
+* **Phone** — a `tel:` link, plus a **WhatsApp** shortcut for the numbers that
+  fit the Nigerian numbering plan, because that is the channel that actually
+  reaches someone who is offline.
+* **Registered email** — the address the *member* signed up with, which is a
+  different thing from the mailbox being sold (the card labels both).
+* **Wallet** — the balance a payout would land in.
+
+`js/email-queue.js` also decides what still needs a person, so unattended mail
+does not sink under everything already handled:
+
+| Badge | Means |
+| --- | --- |
+| Seller replied — verify now | the seller answered a verification request; the desk is blocking them |
+| Approved — payout not sent | the sale was approved but the wallet was never credited |
+| Verification failed — try again | the code or prompt did not work |
+| Not reviewed yet | nobody has approved or rejected it |
+| Waiting on the seller | a verification was requested and the seller has not answered — *ring them* |
+
+The **Needs action** filter shows only those, with a live count, and the
+**Sort** control defaults to *Needs action first*: highest priority at the top,
+and inside one priority the mail that has waited longest leads. Each card also
+states how long it has been waiting and whether anybody has picked it up. All
+of that is pure logic in `js/email-queue.js` and covered by
+`tests/email-queue.test.mjs`.
+
+`admin-email.html` is the older copy of this screen; it now links to the full
+one instead of hiding the contact details and the ordering.
+
 ### A word on what this workflow stores
 
 It collects account passwords, and it has sub-admins signing into those

@@ -221,7 +221,10 @@ test("PWA manifest, install controls and service worker cover every site page", 
   assert.match(installer, /appinstalled/);
   assert.match(installer, /Add to Home Screen/);
   assert.match(installer, /navigator\.serviceWorker\.register/);
-  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v11"/);
+  assert.match(worker, /const CACHE_NAME = "mailmart-app-shell-v12"/);
+  /* Every module a page imports has to be precached, or the installed app
+     opens the page offline without its logic. */
+  assert.match(worker, /"js\/email-queue\.js"/);
   assert.match(worker, /"css\/dashboard\.css"/);
   assert.match(worker, /"js\/marketplace-banner-policy\.js"/);
   assert.match(worker, /"js\/marketplace-banners\.js"/);

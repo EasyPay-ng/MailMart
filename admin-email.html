@@ -471,6 +471,23 @@ body::before{
     .pay .act.pay-btn{ flex:1; }
 }
 
+
+/* ---------- Legacy-screen notice ---------- */
+
+.legacy-notice{
+    display:flex; flex-direction:column; gap:4px;
+    margin:0 0 20px; padding:14px 16px; border-radius:16px;
+    border:1px solid rgba(0,205,255,.22);
+    background:linear-gradient(135deg,rgba(0,130,255,.14),rgba(0,213,255,.06));
+    color:#eaf4ff; text-decoration:none;
+}
+.legacy-notice b{ font-size:12.5px; font-weight:800; }
+.legacy-notice span{ color:#9fb8d0; font-size:11px; line-height:1.55; }
+.legacy-notice:hover{ border-color:rgba(0,205,255,.45); }
+body.mm-light-theme .legacy-notice{ background:linear-gradient(135deg,#e9f3ff,#f2f9ff); border-color:#c9def3; }
+body.mm-light-theme .legacy-notice b{ color:#0b2a47; }
+body.mm-light-theme .legacy-notice span{ color:#536b83; }
+
 </style>
     <link rel="stylesheet" href="css/light-theme.css">
     <link rel="stylesheet" href="css/mobile-sidebar.css">
@@ -575,6 +592,15 @@ body::before{
             </div>
 
         </div>
+
+        <!-- This screen is the older copy of Sales Review. The seller's phone
+             number and registered email, the "Needs action" filter and the
+             queue ordering all live on admin.html, so point there instead of
+             leaving an administrator on a screen without them. -->
+        <a class="legacy-notice" href="admin.html">
+            <b>Open the full Sales Review</b>
+            <span>Seller phone numbers, registered emails, the “Needs action” filter and queue sorting are on the main Sales Review screen.</span>
+        </a>
 
         <!-- Stats -->
         <section class="stats">

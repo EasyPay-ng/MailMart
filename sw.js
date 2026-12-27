@@ -1,7 +1,7 @@
 // MailMart service worker: installable app shell, offline navigation fallback,
 // and the click target for notification-shade alerts. Firebase requests to
 // Google remain outside this worker's same-origin cache by design.
-const CACHE_NAME = "mailmart-app-shell-v11";
+const CACHE_NAME = "mailmart-app-shell-v12";
 const APP_BASE = new URL("./", self.registration.scope);
 
 const APP_FILES = [
@@ -14,7 +14,7 @@ const APP_FILES = [
   "css/pwa.css", "css/referrals.css", "css/services.css",
   "js/account.js", "js/admin-notifications-page.js", "js/admin-referrals-page.js", "js/admin-services-page.js",
   "js/admin-users-page.js", "js/user-directory.js",
-  "js/admin.js", "js/data/nigeria.js", "js/emaildesk.js", "js/firebase.js", "js/image.js",
+  "js/admin.js", "js/data/nigeria.js", "js/emaildesk.js", "js/email-queue.js", "js/firebase.js", "js/image.js",
   "js/installments.js", "js/marketplace-banner-policy.js", "js/marketplace-banners.js",
   "js/marketplace-page.js", "js/marketplace.js", "js/mobile-sidebar.js",
   "js/notification-policy.js", "js/notifications.js", "js/notifications-shell.js", "js/push.js",
