@@ -383,6 +383,59 @@ body::before{
 .seller-reply-last b{ display:block; margin-bottom:4px; color:#8ba3bd; font-size:9px; text-transform:uppercase; }
 .pay-guide{ flex-basis:100%; margin:0; color:#8ba3bd; font-size:10px; line-height:1.5; }
 
+/* ---------- Sorting ---------- */
+
+.sortbar{ display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:-8px 0 20px; }
+.sort-wrap{ display:inline-flex; align-items:center; gap:8px; font-size:11px; font-weight:700; color:#8ba3bd; }
+.sort-wrap select{
+    height:38px; padding:0 11px; border-radius:11px;
+    border:1px solid rgba(0,205,255,.16); background:rgba(255,255,255,.035);
+    color:#eaf4ff; font:700 11.5px Inter,Arial,sans-serif; cursor:pointer;
+}
+.sort-wrap select:focus{ outline:none; border-color:rgba(0,205,255,.45); }
+.sort-hint{ font-size:10.5px; color:#6e849c; }
+
+/* A filter that means "somebody still has to do something". */
+
+.filter.attn{ border-color:rgba(255,190,60,.35); color:#ffd479; }
+.filter.attn.active{ background:linear-gradient(135deg,rgba(255,190,60,.3),rgba(255,120,60,.12)); border-color:rgba(255,190,60,.5); color:#fff; }
+.filter.attn .c{ background:rgba(255,190,60,.18); }
+
+/* ---------- Seller contact + queue flags ---------- */
+
+.sale-label{
+    margin-bottom:4px; color:#8ba3bd;
+    font:700 9px/1.4 Inter,Arial,sans-serif; text-transform:uppercase; letter-spacing:.6px;
+}
+
+.sale-flags{ display:flex; flex-wrap:wrap; gap:7px; margin:0 0 14px; }
+
+.flag{ padding:4px 9px; border-radius:999px; font-size:10px; font-weight:800; letter-spacing:.2px; }
+.flag.attn{ color:#ffd479; background:rgba(255,190,60,.12); border:1px solid rgba(255,190,60,.3); }
+.flag.quiet{ color:#8ba3bd; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.09); }
+
+.seller-contact{
+    display:flex; flex-direction:column; gap:8px;
+    margin:0 0 18px; padding:13px 15px;
+    border:1px solid rgba(0,205,255,.18); border-radius:14px;
+    background:rgba(0,130,255,.07);
+}
+.sc-row{ display:flex; align-items:baseline; gap:10px; }
+.sc-key{
+    width:86px; flex-shrink:0; color:#8ba3bd;
+    font:700 9px/1.4 Inter,Arial,sans-serif; text-transform:uppercase; letter-spacing:.6px;
+}
+.sc-val{ min-width:0; font-size:12.5px; font-weight:600; color:#eaf4ff; word-break:break-word; }
+.sc-val a{ color:#6fe0ff; font-weight:700; text-decoration:none; }
+.sc-val a:hover{ text-decoration:underline; }
+.sc-val.muted{ color:#6e849c; font-weight:600; }
+.sc-chat{
+    margin-left:8px; padding:2px 8px; border-radius:999px;
+    background:rgba(37,211,102,.16); color:#69edb8 !important;
+    font-size:10px; font-weight:800; text-decoration:none !important; white-space:nowrap;
+}
+.seller-contact.note{ font-size:11px; color:#8ba3bd; background:rgba(255,255,255,.035); border-color:rgba(255,255,255,.08); }
+
 body.mm-light-theme .verification-panel{ background:#f3f8ff; border-color:#d8e6f4; }
 body.mm-light-theme .verification-label,
 body.mm-light-theme .seller-reply-label{ color:#18324d; }
@@ -396,6 +449,23 @@ body.mm-light-theme .seller-reply-last b{ color:#536b83; }
 body.mm-light-theme .seller-reply-panel{ background:#f3f7fc; border-color:#d8e4f0; }
 body.mm-light-theme .seller-reply-input{ color:#1b2e43; background:#fff; border-color:#cbd9e8; }
 body.mm-light-theme .seller-reply-last{ color:#20364d; background:#eaf4ff; }
+
+body.mm-light-theme .sort-wrap{ color:#536b83; }
+body.mm-light-theme .sort-wrap select{ color:#18324d; background:#fff; border-color:#cbd9e8; }
+body.mm-light-theme .sort-hint{ color:#6b8098; }
+body.mm-light-theme .filter.attn{ color:#8a5a00; background:#fff6e3; border-color:#f0d59b; }
+body.mm-light-theme .filter.attn.active{ color:#5d3d00; background:linear-gradient(135deg,#ffe9bf,#ffe0c2); border-color:#e0bd7c; }
+body.mm-light-theme .filter.attn .c{ background:rgba(138,90,0,.12); }
+body.mm-light-theme .sale-label{ color:#536b83; }
+body.mm-light-theme .flag.attn{ color:#8a5a00; background:#fff6e3; border-color:#f0d59b; }
+body.mm-light-theme .flag.quiet{ color:#536b83; background:#f1f5fa; border-color:#e0e8f1; }
+body.mm-light-theme .seller-contact{ background:#f3f8ff; border-color:#d8e6f4; }
+body.mm-light-theme .sc-key{ color:#536b83; }
+body.mm-light-theme .sc-val{ color:#1b2e43; }
+body.mm-light-theme .sc-val a{ color:#075fb0; }
+body.mm-light-theme .sc-val.muted{ color:#6b8098; }
+body.mm-light-theme .sc-chat{ background:#e3f8ec; color:#12724a !important; }
+body.mm-light-theme .seller-contact.note{ color:#536b83; background:#f5f8fc; border-color:#e2eaf3; }
 
 /* actions */
 
@@ -479,6 +549,8 @@ body.mm-light-theme .seller-reply-last{ color:#20364d; background:#eaf4ff; }
 
 @media(max-width:560px){
     .stats{ grid-template-columns:1fr; }
+    .sc-row{ flex-direction:column; gap:3px; }
+    .sc-key{ width:auto; }
     .sale-row{ flex-direction:column; align-items:flex-start; gap:10px; }
     .sale-key{ width:auto; }
     .amt{ width:100%; }
@@ -625,10 +697,21 @@ body.mm-light-theme .seller-reply-last{ color:#20364d; background:#eaf4ff; }
         <!-- Filters -->
         <div class="filters" id="filters">
             <button class="filter active" data-filter="all">All <span class="c" id="cAll">0</span></button>
+            <button class="filter attn" data-filter="attention" title="Submissions nobody has reviewed, sales waiting to be paid, and verification replies waiting on the desk">Needs action <span class="c" id="cAttn">0</span></button>
             <button class="filter" data-filter="pending">Pending <span class="c" id="cPend">0</span></button>
             <button class="filter" data-filter="approved">Approved <span class="c" id="cAppr">0</span></button>
             <button class="filter" data-filter="paid">Paid <span class="c" id="cPaid">0</span></button>
             <button class="filter" data-filter="rejected">Rejected <span class="c" id="cRej">0</span></button>
+        </div>
+
+        <!-- Ordering. "Needs action first" keeps unattended mail at the top of
+             the list instead of under everything already dealt with. -->
+        <div class="sortbar">
+            <label class="sort-wrap" for="sortSales">
+                <span>Sort</span>
+                <select id="sortSales" aria-label="Sort the submissions"></select>
+            </label>
+            <div class="sort-hint" id="sortHint"></div>
         </div>
 
         <!-- List -->
@@ -645,12 +728,13 @@ body.mm-light-theme .seller-reply-last{ color:#20364d; background:#eaf4ff; }
 
 <script type="module">
 
-import { auth, db, onAuthStateChanged, signOut, collection, onSnapshot, query, orderBy, doc, updateDoc, serverTimestamp, firestoreErrorHtml, firestoreErrorSummary } from "./js/firebase.js";
+import { auth, db, onAuthStateChanged, signOut, collection, onSnapshot, query, orderBy, doc, getDoc, updateDoc, serverTimestamp, firestoreErrorHtml, firestoreErrorSummary } from "./js/firebase.js";
 import { adminStatus, showAccessCheckFailure } from "./js/admin.js";
 import { payEmailSale, formatNaira } from "./js/wallet.js";
 import { requestVerification } from "./js/emaildesk.js";
 import { mountNotificationBell } from "./js/notifications.js";
 import { mountMobileSidebar } from "./js/mobile-sidebar.js";
+import { SALE_SORTS, attentionCount, attentionLabel, holderLabel, needsAction, sellerContact, sortSales, waitingFor, waitingLabel } from "./js/email-queue.js";
 
 mountMobileSidebar();
 
@@ -699,6 +783,13 @@ let adminUser=null;       // the administrator paying out sales
 let allSales=[];          // full snapshot
 let saleData={};          // id -> {password,...} kept in memory (not in DOM)
 let currentFilter="all";
+let currentSort="attention";     // unattended mail first, by default
+/* Seller contact details, keyed by uid. `undefined` = still loading, `null` =
+   the account has no profile document, `false` = the read was refused/failed.
+   The phone number and registered email live on users/{uid}, not on the sale,
+   and only an administrator may read them under the rules. */
+const sellerProfiles=new Map();
+const profileLoads=new Set();
 
 const q=query(collection(db,"sales"),orderBy("createdAt","desc"));
 
@@ -723,6 +814,7 @@ onSnapshot(q,(snap)=>{
     });
 
     render();
+    loadSellerProfiles(allSales);
 
 },err=>{
     console.error("Firestore read failed:",err);
@@ -770,23 +862,108 @@ function render(){
     document.getElementById("stPaid").textContent=paid;
     document.getElementById("stPayout").textContent=formatNaira(payout);
 
+    const attention=attentionCount(allSales);
+
     document.getElementById("cAll").textContent=allSales.length;
+    document.getElementById("cAttn").textContent=attention;
     document.getElementById("cPend").textContent=pend;
     document.getElementById("cAppr").textContent=appr;
     document.getElementById("cPaid").textContent=paid;
     document.getElementById("cRej").textContent=rej;
 
-    /* filter */
-    const rows=allSales.filter(s=>currentFilter==="all"||s.status===currentFilter);
+    /* Filter first, then order: "Needs action first" is the default so
+       submissions nobody has opened sit at the top of the page. */
+    const filtered=allSales.filter(s=>
+        currentFilter==="all" ? true :
+        currentFilter==="attention" ? needsAction(s) :
+        s.status===currentFilter
+    );
+    const rows=sortSales(filtered,currentSort);
+
+    document.getElementById("sortHint").textContent=
+        attention===0
+            ? "Every submission has been dealt with."
+            : attention+(attention===1?" submission still needs":" submissions still need")+" attention.";
 
     if(rows.length===0){
         listEl.innerHTML=
-            '<div class="empty"><div class="big">Nothing here</div>'+
-            'No sales match this filter.</div>';
+            '<div class="empty"><div class="big">'+(currentFilter==="attention"?"Nothing waiting":"Nothing here")+'</div>'+
+            (currentFilter==="attention"
+                ? "Every submission in the queue has been reviewed, paid or rejected."
+                : "No sales match this filter.")+'</div>';
         return;
     }
 
     listEl.innerHTML=rows.map(cardHtml).join("");
+}
+
+/* ------------------------------------------------------------------
+   SELLER CONTACT
+   users/{uid} holds the number and registered address the administrator
+   needs when the seller has gone offline. Loaded once per account, after
+   the sales snapshot, and cached for the life of the page.
+------------------------------------------------------------------ */
+function loadSellerProfiles(sales){
+
+    const missing=[...new Set(sales.map(s=>s.uid).filter(Boolean))]
+        .filter(uid=>!sellerProfiles.has(uid)&&!profileLoads.has(uid));
+
+    if(missing.length===0) return;
+
+    missing.forEach(uid=>profileLoads.add(uid));
+
+    Promise.all(missing.map(uid=>
+        getDoc(doc(db,"users",uid))
+            .then(snap=>{
+                sellerProfiles.set(uid,snap.exists()?{ id:snap.id, ...snap.data() }:null);
+            })
+            .catch(err=>{
+                console.error("Could not read the seller profile for "+uid+":",err);
+                sellerProfiles.set(uid,false);   // false = refused, do not retry
+            })
+            .finally(()=>profileLoads.delete(uid))
+    )).then(render);
+}
+
+function contactHtml(s){
+
+    if(!s.uid){
+        return '<div class="seller-contact note">This submission carries no uid, so its sender cannot be matched to a profile. Reach out through the Mail Desk instead.</div>';
+    }
+
+    const profile=sellerProfiles.get(s.uid);
+
+    if(profile===undefined){
+        return '<div class="seller-contact note">Loading the seller’s registered phone number and email…</div>';
+    }
+    if(profile===false){
+        return '<div class="seller-contact note">Could not read this seller’s profile (uid <code>'+escapeHtml(s.uid)+'</code>). Open <b>Users</b> and search that uid.</div>';
+    }
+    if(profile===null){
+        return '<div class="seller-contact note">This account has no profile document (uid <code>'+escapeHtml(s.uid)+'</code>), so there is no registered phone to call.</div>';
+    }
+
+    const c=sellerContact(profile,s);
+
+    const callable=c.tel
+        ? '<a href="'+escapeHtml("tel:"+c.tel)+'">'+escapeHtml(c.phone)+'</a>'
+        : escapeHtml(c.phone);
+    const phone=c.phone
+        ? '<span class="sc-val">'+callable+
+          (c.whatsapp?'<a class="sc-chat" href="'+escapeHtml(c.whatsapp)+'" target="_blank" rel="noopener">WhatsApp</a>':'')+
+          '</span>'
+        : '<span class="sc-val muted">No phone number on the profile</span>';
+
+    const email=c.email
+        ? '<span class="sc-val"><a href="'+escapeHtml("mailto:"+c.email)+'">'+escapeHtml(c.email)+'</a></span>'
+        : '<span class="sc-val muted">No email on the profile</span>';
+
+    return '<div class="seller-contact" aria-label="Seller contact details">'+
+        '<div class="sc-row"><span class="sc-key">Seller</span><span class="sc-val">'+escapeHtml(c.name)+'</span></div>'+
+        '<div class="sc-row"><span class="sc-key">Phone</span>'+phone+'</div>'+
+        '<div class="sc-row"><span class="sc-key">Registered email</span>'+email+'</div>'+
+        '<div class="sc-row"><span class="sc-key">Wallet</span><span class="sc-val">'+escapeHtml(formatNaira(c.balance))+'</span></div>'+
+    '</div>';
 }
 
 function verificationPanelHtml(s){
@@ -893,15 +1070,28 @@ function cardHtml(s){
         actions+='<span class="rej-note">✕ Rejected</span>';
     }
 
+    const waited=waitingLabel(waitingFor(s));
+    const attention=attentionLabel(s);
+
+    const flags='<div class="sale-flags">'+
+        (attention?'<span class="flag attn">'+escapeHtml(attention)+'</span>':"")+
+        '<span class="flag quiet">Waiting '+escapeHtml(waited)+'</span>'+
+        '<span class="flag quiet">'+escapeHtml(holderLabel(s))+'</span>'+
+    '</div>';
+
     return ''+
     '<div class="sale-card" data-id="'+s.id+'">'+
         '<div class="sale-head">'+
             '<div>'+
+                '<div class="sale-label">Email being sold</div>'+
                 '<div class="sale-email">'+escapeHtml(s.email||"")+'</div>'+
                 '<div class="sale-meta">Submitted '+fmtTime(s.createdAt)+'</div>'+
             '</div>'+
             '<span class="pill '+pillClass(s.status)+'">'+statusLabel(s.status)+'</span>'+
         '</div>'+
+
+        flags+
+        contactHtml(s)+
 
         '<div class="sale-row">'+
             '<span class="sale-key">Password</span>'+
@@ -921,6 +1111,16 @@ function cardHtml(s){
 }
 
 /* ---------- Filters ---------- */
+
+/* Sorting is local: the feed is one live snapshot of the whole collection. */
+
+const sortSelect=document.getElementById("sortSales");
+sortSelect.innerHTML=SALE_SORTS.map(o=>'<option value="'+escapeHtml(o.id)+'">'+escapeHtml(o.label)+'</option>').join("");
+sortSelect.value=currentSort;
+sortSelect.addEventListener("change",()=>{
+    currentSort=sortSelect.value;
+    render();
+});
 
 document.getElementById("filters").addEventListener("click",(e)=>{
     const btn=e.target.closest(".filter");
