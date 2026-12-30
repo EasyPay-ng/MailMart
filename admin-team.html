@@ -160,7 +160,7 @@ function start() {
     onSnapshot(
         query(collection(db, "users"), where("isSubAdmin", "==", true)),
         (snap) => {
-            team = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            team = snap.docs.map((d) => ({ ...d.data(), id: d.id, uid: d.id }));
             renderTeam();
         },
         (err) => {

@@ -1634,6 +1634,7 @@ body::before{
                     <div class="kv"><span>Wallet balance</span><b id="setBalance">—</b></div>
                     <div class="kv"><span>Seller account</span><b id="setSeller">—</b></div>
                     <div class="kv"><span>Administrator</span><b id="setAdmin">—</b></div>
+                    <div class="kv" id="setDeskRow" hidden><span>Mail Desk</span><b><a class="link" href="subadmin-desk.html">Open mail desk</a></b></div>
                 </div>
 
                 <div class="wallet-actions">
@@ -1887,6 +1888,9 @@ onAuthStateChanged(auth,(user)=>{
         .then((status)=>{
             mountNotificationBell(user,{isAdmin:status.isAdmin,trigger:$("activityBtn")});
             $("pushAlertsAdminLink").hidden = !status.isAdmin;
+            /* Appointed sub-admins land here too — link them to their desk
+               instead of leaving them to guess/type the address. */
+            $("setDeskRow").hidden = !(status.isAdmin || status.isSubAdmin);
         })
         .catch(()=>mountNotificationBell(user,{isAdmin:false,trigger:$("activityBtn")}));
 

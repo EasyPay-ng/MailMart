@@ -12,7 +12,7 @@
 // dashboard with no explanation. adminStatus() reports which one happened so
 // the pages can say so.
 
-import { db, doc, getDoc, firestoreErrorHtml } from "./firebase.js";
+import { db, doc, getDocFromServer, firestoreErrorHtml } from "./firebase.js";
 import { takeMarketplaceReturn } from "./referrals.js";
 import { syncReferralVerification } from "./referral-rewards.js";
 
@@ -27,33 +27,69 @@ export function isAdminEmail(email) {
 }
 
 /**
- * Resolve the signed-in user's administrator status.
+ * Resolve the signed-in user's role flags from their profile document.
  *
- * Returns { isAdmin, checked, error }:
- *   isAdmin  – true when the user may use the admin pages
- *   checked  – true when Firestore actually answered (false = the read failed)
- *   error    – the failure, when there was one
+ * Returns { isAdmin, isSubAdmin, checked, error }:
+ *   isAdmin     – true when the user may use the administrator pages
+ *   isSubAdmin  – true when the user may use the sub-administrator mail desk
+ *   checked     – true when Firestore actually answered (false = the read failed)
+ *   error       – the failure, when there was one
  *
  * The email list is accepted without a lookup so the named administrators
  * still get in if their user document is missing — firestore.rules grants the
  * same privilege, so this is not a bypass. Everything else is decided by
- * users/{uid}.isAdmin.
+ * users/{uid}.isAdmin / users/{uid}.isSubAdmin.
+ *
+ * Role reads go to the server (getDocFromServer) rather than the SDK cache:
+ * appointment and removal happen while the affected user may already have
+ * the app open, and a cached profile would keep saying "not on the desk"
+ * after an administrator has added them. Administrators were mostly immune
+ * to that because their addresses are allowlisted; sub-admins have no such
+ * bypass, so they felt it first.
  */
-export async function adminStatus(user) {
-  if (!user) return { isAdmin: false, checked: false, error: null };
-  if (isAdminEmail(user.email)) return { isAdmin: true, checked: true, error: null };
+async function roleStatus(user) {
+  if (!user) return { isAdmin: false, isSubAdmin: false, checked: false, error: null };
+  const emailAdmin = isAdminEmail(user.email);
 
   try {
-    const snap = await getDoc(doc(db, "users", user.uid));
+    const snap = await getDocFromServer(doc(db, "users", user.uid));
+    const data = snap.exists() ? snap.data() : {};
     return {
-      isAdmin: snap.exists() && snap.data().isAdmin === true,
+      isAdmin: emailAdmin || data.isAdmin === true,
+      isSubAdmin: data.isSubAdmin === true,
       checked: true,
       error: null
     };
   } catch (error) {
-    console.error("Administrator lookup failed:", error);
-    return { isAdmin: false, checked: false, error };
+    console.error("Role lookup failed:", error);
+    // An allowlisted administrator address is still an administrator without
+    // the profile read (the rules grant the same), but a sub-admin flag can
+    // only be known from the document, so report the failure honestly.
+    return { isAdmin: emailAdmin, isSubAdmin: false, checked: false, error };
   }
+}
+
+/** Resolve the signed-in user's administrator status. */
+export async function adminStatus(user) {
+  const status = await roleStatus(user);
+  return { isAdmin: status.isAdmin, isSubAdmin: status.isSubAdmin, checked: status.checked, error: status.error };
+}
+
+/**
+ * Resolve whether `user` may sit at the sub-administrator mail desk:
+ * administrators may, and so may anyone an administrator has flagged
+ * isSubAdmin on their profile. One server read decides both flags, so the
+ * desk page never has to ask twice or disagree with itself.
+ */
+export async function deskStatus(user) {
+  const status = await roleStatus(user);
+  return {
+    isAdmin: status.isAdmin,
+    isSubAdmin: status.isSubAdmin,
+    canAccessDesk: status.isAdmin || status.isSubAdmin,
+    checked: status.checked,
+    error: status.error
+  };
 }
 
 /** Resolve whether `user` is an administrator. */
