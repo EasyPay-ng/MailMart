@@ -265,6 +265,16 @@ test("an appointed sub-admin can claim, work and heartbeat at the desk, but cann
       uid: "buyer", email: "sold@example.com", password: "private", status: "pending", submissions: [],
       claimedBy: null, claimedByEmail: "", claimedAt: null, verificationType: null,
       verificationStatus: "none", verificationRequestedAt: null, verificationValue: "", createdAt: now()
+    },
+    "sales/desk-2": {
+      uid: "buyer", email: "held@example.com", password: "private", status: "pending", submissions: [],
+      claimedBy: "someone-else", claimedByEmail: "other@example.com", claimedAt: now(), verificationType: null,
+      verificationStatus: "none", verificationRequestedAt: null, verificationValue: "", createdAt: now()
+    },
+    "sales/desk-3": {
+      uid: "buyer", email: "free@example.com", password: "private", status: "pending", submissions: [],
+      claimedBy: null, claimedByEmail: "", claimedAt: null, verificationType: null,
+      verificationStatus: "none", verificationRequestedAt: null, verificationValue: "", createdAt: now()
     }
   });
   const deskUser = user("desk");
@@ -282,6 +292,19 @@ test("an appointed sub-admin can claim, work and heartbeat at the desk, but cann
   const claimed = (await sdk.getDoc(sdk.doc(desk.db, "sales/desk-1"))).data();
   assert.equal(claimed.claimedBy, "desk");
   assert.equal(claimed.verificationStatus, "requested");
+
+  // The desk asks the seller things exactly as Sales Review does. A question
+  // that is neither a code nor a prompt still reaches the seller's page.
+  await assertSucceeds(deskModule.messageSeller(
+    { id: "desk-1" }, "Is the recovery phone still yours?", deskUser));
+  assert.equal(
+    (await sdk.getDoc(sdk.doc(database("buyer"), "sales/desk-1"))).data().adminReply,
+    "Is the recovery phone still yours?");
+
+  // Holding the mail is what earns that: an unclaimed mail, and one another
+  // account holds, both refuse the same write.
+  await assertFails(deskModule.messageSeller({ id: "desk-2" }, "hello", deskUser));
+  await assertFails(deskModule.messageSeller({ id: "desk-3" }, "hello", deskUser));
 
   // The appointment is administrator-only: a sub-admin cannot toggle the
   // flag on their own profile.

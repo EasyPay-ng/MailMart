@@ -381,6 +381,41 @@ body.mm-light-theme:not(.market-body) :is(.sale-row, .sub-item, .log-item, .chat
   background: #f5f9ff !important;
 }
 
+/* Mail desk: the desk's question box and the seller's notes read as light
+   panels, not as white-on-white leftovers of the dark palette. */
+body.mm-light-theme:not(.market-body) :is(.ask, .notes) {
+  border-color: var(--mm-line) !important;
+}
+
+body.mm-light-theme:not(.market-body) :is(.ask .lab, .notes .lab) {
+  color: var(--mm-muted) !important;
+}
+
+body.mm-light-theme:not(.market-body) .notes .note {
+  border-bottom-color: var(--mm-line) !important;
+  color: var(--mm-ink) !important;
+}
+
+body.mm-light-theme:not(.market-body) .notes .badge {
+  color: var(--mm-blue) !important;
+  background: #eaf3ff !important;
+  border-color: #cfe3fb !important;
+}
+
+body.mm-light-theme:not(.market-body) .notes .at {
+  color: var(--mm-muted) !important;
+}
+
+body.mm-light-theme:not(.market-body) .ask .sent {
+  color: var(--mm-ink) !important;
+  background: #eef6ff !important;
+  border-color: #cfe3fb !important;
+}
+
+body.mm-light-theme:not(.market-body) .ask .sent b {
+  color: var(--mm-blue) !important;
+}
+
 body.mm-light-theme:not(.market-body) .lifetime-banner,
 body.mm-light-theme:not(.market-body) .balance-card,
 body.mm-light-theme:not(.market-body) .cta {
