@@ -183,8 +183,30 @@ test("the admin sales page shows the seller's contact details and puts unattende
   assert.match(desk, /href="tel:\$\{esc\(contact\.tel\)\}"/, "the desk's phone number is a tel: link");
   assert.match(desk, /href="\$\{esc\(contact\.whatsapp\)\}"/, "WhatsApp shortcut for a seller who is offline");
   assert.match(desk, /href="mailto:\$\{esc\(contact\.email\)\}"/, "the registered email is a mailto: link");
-  assert.doesNotMatch(desk, /sellerContact\(|sc-row|collection\(db, "users"\)|doc\(db, "users"/,
-    "the mail desk never reads a member profile");
+  assert.doesNotMatch(desk, /sc-row/, "the admin contact block is not copied wholesale");
+
+  // A mail whose seller never attached the details falls back to the details
+  // that member gave at registration — one profile by uid, never a directory
+  // listing — and, failing that, to the number the seller gives on the phone.
+  assert.match(desk, /getDoc\(doc\(db, "users", uid\)\)/, "the registration details come from users/{uid}");
+  assert.match(desk, /if \(!uid\) return;/, "any desk account may look the seller up by the uid on the mail");
+  assert.doesNotMatch(desk, /getDocs\(collection\(db, "users"\)\)/, "the desk never lists the member directory");
+  assert.match(desk, /From the details this seller gave at registration/, "the panel says where the details came from");
+  assert.match(desk, /function backfillContact\(/, "an administrator also repairs the sale so the number survives offline");
+  assert.match(desk, /data-act="save-phone"/, "the holder can save a number the seller gives them");
+  assert.match(desk, /saveSellerPhone\(mail, phone, me\)/);
+  assert.match(desk, /This submission carries no contact details yet/, "an empty panel says so");
+});
+
+test("a returning seller attaches their contact details even when the sale snapshot beats the profile read", async () => {
+  const seller = await fs.readFile(path.join(root, "email-sale.html"), "utf8");
+
+  assert.match(seller, /getDoc\(doc\(db, "users", user\.uid\)\)/, "the seller reads their own profile");
+  assert.match(seller, /sellerName:sellerContact\.sellerName/, "a new submission carries the contact copy");
+  assert.match(seller, /function refreshSaleContact\(/, "an older submission gets the details too");
+  assert.match(seller, /refreshSaleContact\(\);\s*return contact;/,
+    "the refresh runs once the profile read lands, not before it");
+  assert.match(seller, /sellerContactRefresh|updateDoc\(doc\(db, "sales", saleId\), \{\s*\.\.\.sellerContact/);
 });
 
 test("the desk's contact panel comes from the sale copy and normalises the phone", async () => {

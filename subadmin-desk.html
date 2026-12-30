@@ -125,6 +125,17 @@
 .contact.none{
     font-size:12px;color:#8ba3bd;line-height:1.6;
 }
+.contact .cnote{
+    margin-top:8px;font-size:11px;color:#8ba3bd;line-height:1.6;
+}
+.contact .row{display:flex;gap:8px;flex-wrap:wrap}
+.contact .in{
+    flex:1;min-width:160px;height:36px;padding:0 12px;border-radius:10px;
+    border:1px solid rgba(255,255,255,.14);
+    background:rgba(255,255,255,.05);
+    color:#fff;font-family:inherit;font-size:12.5px;font-weight:600;
+}
+.contact .in::placeholder{color:#7f95ad}
 
 /* Who did what: the admin (or another desk account) asked, reviewed or
    rejected this mail. */
@@ -250,11 +261,12 @@
 <script type="module">
 
 import {
-    auth, signOut, onAuthStateChanged, firestoreErrorHtml, firestoreErrorSummary
+    auth, db, doc, getDoc, updateDoc, serverTimestamp, signOut, onAuthStateChanged,
+    firestoreErrorHtml, firestoreErrorSummary
 } from "./js/firebase.js";
 import { deskStatus, showAccessCheckFailure } from "./js/admin.js";
 import { formatDate } from "./js/wallet.js";
-import { saleContact } from "./js/email-queue.js";
+import { saleContact, sellerContact } from "./js/email-queue.js";
 import {
     watchQueue,
     watchMyClaims,
@@ -263,6 +275,7 @@ import {
     releaseMail,
     requestVerification,
     messageSeller,
+    saveSellerPhone,
     completeMail,
     heartbeat,
     isOnline,
@@ -286,6 +299,10 @@ let seenQueueIds = null;   // null until the first snapshot arrives
 let revealed = new Set();
 let seenNotes = new Map();   // mail id -> how many seller notes already seen
 let drafts = new Map();      // mail id -> message half-typed in the desk box
+let viewerIsAdmin = false;   // administrators can also repair the sale document
+const profileContacts = new Map();  // seller uid -> registration contact, or null
+const pendingProfiles = new Set();  // seller uids already being looked up
+const backfilledContacts = new Set(); // mail ids already repaired from a profile
 
 /* ------------------------------------------------------------------ */
 /* guard — administrators may sit at the desk too                      */
@@ -314,6 +331,12 @@ onAuthStateChanged(auth, async (user) => {
        only shown to administrators instead of bouncing sub-admins away. */
     const teamLink = $("deskTeamLink");
     if (teamLink) teamLink.hidden = !access.isAdmin;
+
+    /* Kept for the one thing that is still administrator-only: repairing the
+       sale document itself (backfillContact). The registration details of a
+       seller are readable by any desk account — one profile by uid, never the
+       member directory. */
+    viewerIsAdmin = Boolean(access.isAdmin);
 
     me = user;
     start(user);
@@ -446,7 +469,7 @@ function noticeSellerNotes(rows) {
 function renderWork() {
     /* A live snapshot from the seller must not wipe a question the desk is in
        the middle of typing, so what is in the boxes survives a re-render. */
-    $("workList").querySelectorAll("input.in").forEach((input) => {
+    $("workList").querySelectorAll('input.in[id^="msg-"]').forEach((input) => {
         const id = input.id.replace(/^msg-/, "");
         if (input.value) drafts.set(id, input.value);
         else drafts.delete(id);
@@ -467,6 +490,90 @@ function renderWork() {
     held.forEach((m) => {
         const input = $(`msg-${m.id}`);
         if (input && drafts.has(m.id)) input.value = drafts.get(m.id);
+    });
+}
+
+/* The contact panel itself: name, a dialable number with a WhatsApp
+   shortcut, and the address the member registered with — which is a different
+   thing from the mailbox being sold. */
+function contactPanel(contact, note = "") {
+    const phone = contact.tel
+        ? `<a href="tel:${esc(contact.tel)}">${esc(contact.phone)}</a>${
+              contact.whatsapp
+                  ? `<a class="wa" href="${esc(contact.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a>`
+                  : ""
+          }`
+        : "Not on the submission yet";
+
+    return `
+        <div class="contact">
+            ${contact.name
+                ? `<div class="crow"><span class="k">Seller</span><span class="v">${esc(contact.name)}</span></div>`
+                : ""}
+            <div class="crow"><span class="k">Phone</span><span class="v">${phone}</span></div>
+            <div class="crow">
+                <span class="k">Registered email</span>
+                <span class="v">${
+                    contact.email
+                        ? `<a href="mailto:${esc(contact.email)}">${esc(contact.email)}</a>`
+                        : "Not on the submission yet"
+                }</span>
+            </div>
+            ${note ? `<div class="cnote">${esc(note)}</div>` : ""}
+        </div>`;
+}
+
+/**
+ * The details a member gave at registration — name, phone, the address they
+ * signed up with — read from users/{uid}.
+ *
+ * The rules let a desk account fetch one profile by uid but not list the
+ * directory, so this can only ever ask about the seller whose uid came from a
+ * mail the desk can already see. One read per seller per session; a refusal
+ * (rules not deployed, for instance) leaves the manual "Save number" path.
+ */
+function ensureProfileContact(mail) {
+    const uid = mail && mail.uid;
+    if (!uid) return;
+    if (profileContacts.has(uid) || pendingProfiles.has(uid)) return;
+
+    pendingProfiles.add(uid);
+    getDoc(doc(db, "users", uid))
+        .then((snap) => {
+            profileContacts.set(uid, snap.exists()
+                ? sellerContact({ ...snap.data(), uid })
+                : null);
+        })
+        .catch((err) => {
+            console.warn("Could not read the seller's profile:", err);
+            profileContacts.set(uid, null);
+        })
+        .then(() => {
+            pendingProfiles.delete(uid);
+            backfillContact(mail, profileContacts.get(uid));
+            renderWork();
+        });
+}
+
+/**
+ * Repair the sale once, so the appointed desk members see the number too.
+ * Only an administrator can write these fields onto somebody else's mail, and
+ * only when the seller's own page never put them there.
+ */
+function backfillContact(mail, contact) {
+    if (!viewerIsAdmin || !contact || !contact.phone) return;
+    if (String(mail.sellerPhone || "").trim()) return;
+    if (backfilledContacts.has(mail.id)) return;
+
+    backfilledContacts.add(mail.id);
+    updateDoc(doc(db, "sales", mail.id), {
+        sellerName: String(contact.name || "").slice(0, 80),
+        sellerPhone: String(contact.phone || "").slice(0, 32),
+        sellerEmail: String(contact.email || "").slice(0, 120),
+        sellerContactBy: `${me ? me.email : "an administrator"} (from the profile)`,
+        updatedAt: serverTimestamp()
+    }).catch((err) => {
+        console.warn("Could not copy the seller's contact details onto this mail:", err);
     });
 }
 
@@ -531,41 +638,49 @@ function workCard(m) {
             </div>`
         : "";
 
-    /* Who to ring. Copied onto the mail by the seller's own page because
-       users/{uid} is readable only by its owner and by administrators — the
-       desk can read the sale, so the sale carries the number. */
+    /* Who to ring.
+
+       The seller's own page copies their name, phone and registered address
+       onto the submission. A mail that predates that copy — or whose seller
+       never came back to the page — falls back to the details the member gave
+       at registration: one profile read by uid, which the rules allow for a
+       desk account but never as a directory listing. If even that has no
+       number, whoever is holding the mail can save the one the seller gives
+       them over the phone or in the message box. */
     const contact = saleContact(m);
-    const contactHtml = contact
-        ? `
-            <div class="contact">
-                <div class="crow"><span class="k">Seller</span><span class="v">${esc(contact.name)}</span></div>
-                <div class="crow">
-                    <span class="k">Phone</span>
-                    <span class="v">${
-                        contact.tel
-                            ? `<a href="tel:${esc(contact.tel)}">${esc(contact.phone)}</a>${
-                                  contact.whatsapp
-                                      ? `<a class="wa" href="${esc(contact.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a>`
-                                      : ""
-                              }`
-                            : `Not on the submission yet`
-                    }</span>
-                </div>
-                <div class="crow">
-                    <span class="k">Registered email</span>
-                    <span class="v">${
-                        contact.email
-                            ? `<a href="mailto:${esc(contact.email)}">${esc(contact.email)}</a>`
-                            : "Not on the submission yet"
-                    }</span>
-                </div>
-            </div>`
-        : `
-            <div class="contact none">
-                This submission carries no contact details yet — ask the seller
-                in the message box below. They are added automatically the next
-                time the seller opens their Sell Email page.
-            </div>`;
+    let contactHtml;
+
+    if (contact) {
+        contactHtml = contactPanel(contact, m.sellerContactBy
+            ? `Number added by ${m.sellerContactBy}.`
+            : "");
+    } else {
+        ensureProfileContact(m);
+
+        const registered = profileContacts.get(m.uid);
+        const fromRegistration = registered && (registered.phone || registered.email);
+        if (fromRegistration) {
+            contactHtml = contactPanel(registered, "From the details this seller gave at registration.");
+        } else {
+            const looking = pendingProfiles.has(m.uid);
+            const known = profileContacts.has(m.uid);
+            contactHtml = `
+                <div class="contact none">
+                    <div>${
+                        looking
+                            ? "Looking up the seller's registration details…"
+                            : known
+                                ? "The seller's registration has no phone number on it. Ask them below, or save the number they give you."
+                                : "This submission carries no contact details yet. Ask the seller in the message box below, or save the number they give you."
+                    }</div>
+                    <div class="row" style="margin-top:9px">
+                        <input class="in" type="tel" inputmode="tel" id="phone-${esc(m.id)}"
+                               maxlength="32" autocomplete="off" placeholder="0803 000 0000">
+                        <button class="btn small ghost" data-act="save-phone" data-id="${esc(m.id)}">Save number</button>
+                    </div>
+                </div>`;
+        }
+    }
 
     /* Who did what. An administrator (or another desk account) may have asked
        for the code, rejected the mail or completed it; the reason used to be
@@ -728,6 +843,23 @@ $("workList").addEventListener("click", async (e) => {
         }
         if (act === "ask-code" || act === "ask-prompt") {
             await requestVerification(mail, act === "ask-prompt" ? "prompt" : "code", me);
+            return;
+        }
+        if (act === "save-phone") {
+            const input = $(`phone-${mail.id}`);
+            const phone = input ? input.value.trim() : "";
+            if (phone.replace(/\D/g, "").length < 7) {
+                alert("Enter the number the seller gives you.");
+                input?.focus();
+                return;
+            }
+            btn.disabled = true;
+            try {
+                await saveSellerPhone(mail, phone, me);
+                if (input) input.value = "";
+            } finally {
+                if (btn.isConnected) btn.disabled = false;
+            }
             return;
         }
         if (act === "message") {
