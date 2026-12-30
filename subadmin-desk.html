@@ -101,6 +101,48 @@
 .notes .txt{flex:1;min-width:140px;word-break:break-word}
 .notes .at{font-size:10.5px;color:#8ba3bd}
 
+/* Who to ring. The seller attaches these details to their own submission;
+   users/{uid} stays admin-only, so this is the desk's route to a seller who
+   is not online to answer the code request. */
+.contact{
+    margin-top:12px;padding:11px 13px;border-radius:12px;
+    background:rgba(255,255,255,.035);
+    border:1px solid rgba(255,255,255,.09);
+}
+.contact .crow{display:flex;gap:10px;font-size:12px;line-height:1.7;flex-wrap:wrap}
+.contact .k{
+    min-width:104px;color:#8ba3bd;font-weight:800;font-size:10.5px;
+    letter-spacing:.5px;text-transform:uppercase;
+}
+.contact .v{flex:1;min-width:140px;font-weight:700;word-break:break-word}
+.contact a{color:#39c9ff;text-decoration:none;font-weight:800}
+.contact a:hover{text-decoration:underline}
+.contact .wa{
+    display:inline-block;margin-left:8px;padding:1px 8px;border-radius:8px;
+    background:rgba(37,211,102,.14);border:1px solid rgba(37,211,102,.4);
+    color:#69edb8;font-size:10.5px;font-weight:800;letter-spacing:.4px;
+}
+.contact.none{
+    font-size:12px;color:#8ba3bd;line-height:1.6;
+}
+
+/* Who did what: the admin (or another desk account) asked, reviewed or
+   rejected this mail. */
+.feedback{
+    margin-top:12px;padding:11px 13px;border-radius:12px;
+    background:rgba(8,124,255,.07);
+    border:1px solid rgba(8,124,255,.26);
+    font-size:12px;line-height:1.7;
+}
+.feedback .f{display:flex;gap:8px;flex-wrap:wrap}
+.feedback .k{
+    min-width:104px;color:#8ba3bd;font-weight:800;font-size:10.5px;
+    letter-spacing:.5px;text-transform:uppercase;
+}
+.feedback .v{flex:1;min-width:140px;font-weight:700;word-break:break-word}
+.feedback .reason{font-weight:600}
+.feedback .bad{color:#ff9d9d}
+
 .who{
     display:flex;align-items:center;gap:10px;padding:9px 0;
     border-bottom:1px solid rgba(255,255,255,.07);font-size:12.5px;
@@ -212,6 +254,7 @@ import {
 } from "./js/firebase.js";
 import { deskStatus, showAccessCheckFailure } from "./js/admin.js";
 import { formatDate } from "./js/wallet.js";
+import { saleContact } from "./js/email-queue.js";
 import {
     watchQueue,
     watchMyClaims,
@@ -350,12 +393,16 @@ function renderQueue(rows) {
 
 function queueCard(m) {
     const age = m.createdAt ? formatDate(m.createdAt) : "just now";
+    const contact = saleContact(m);
+    const reach = contact && contact.tel
+        ? ` · ☎ <a href="tel:${esc(contact.tel)}" style="color:inherit">${esc(contact.phone)}</a>`
+        : "";
     return `
         <div class="mail">
             <div class="top">
                 <div>
                     <div class="addr">${esc(m.email || "—")}</div>
-                    <div class="sub">Submitted ${esc(age)}</div>
+                    <div class="sub">Submitted ${esc(age)}${reach}</div>
                 </div>
                 <span class="status pending">Queued</span>
             </div>
@@ -484,6 +531,64 @@ function workCard(m) {
             </div>`
         : "";
 
+    /* Who to ring. Copied onto the mail by the seller's own page because
+       users/{uid} is readable only by its owner and by administrators — the
+       desk can read the sale, so the sale carries the number. */
+    const contact = saleContact(m);
+    const contactHtml = contact
+        ? `
+            <div class="contact">
+                <div class="crow"><span class="k">Seller</span><span class="v">${esc(contact.name)}</span></div>
+                <div class="crow">
+                    <span class="k">Phone</span>
+                    <span class="v">${
+                        contact.tel
+                            ? `<a href="tel:${esc(contact.tel)}">${esc(contact.phone)}</a>${
+                                  contact.whatsapp
+                                      ? `<a class="wa" href="${esc(contact.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a>`
+                                      : ""
+                              }`
+                            : `Not on the submission yet`
+                    }</span>
+                </div>
+                <div class="crow">
+                    <span class="k">Registered email</span>
+                    <span class="v">${
+                        contact.email
+                            ? `<a href="mailto:${esc(contact.email)}">${esc(contact.email)}</a>`
+                            : "Not on the submission yet"
+                    }</span>
+                </div>
+            </div>`
+        : `
+            <div class="contact none">
+                This submission carries no contact details yet — ask the seller
+                in the message box below. They are added automatically the next
+                time the seller opens their Sell Email page.
+            </div>`;
+
+    /* Who did what. An administrator (or another desk account) may have asked
+       for the code, rejected the mail or completed it; the reason used to be
+       written and never shown. */
+    const feedbackRows = [];
+    if (m.verificationRequestedBy) {
+        feedbackRows.push(
+            `<div class="f"><span class="k">Asked by</span><span class="v">${esc(m.verificationRequestedBy)}</span></div>`);
+    }
+    if (m.reviewedBy) {
+        feedbackRows.push(
+            `<div class="f"><span class="k">Reviewed by</span><span class="v">${esc(m.reviewedBy)}${
+                m.reviewedAt ? ` · ${esc(formatDate(m.reviewedAt))}` : ""
+            }</span></div>`);
+    }
+    if (m.rejectionReason) {
+        feedbackRows.push(
+            `<div class="f"><span class="k">Reason</span><span class="v reason bad">${esc(m.rejectionReason)}</span></div>`);
+    }
+    const feedbackHtml = feedbackRows.length
+        ? `<div class="feedback">${feedbackRows.join("")}</div>`
+        : "";
+
     /* Anything the desk wants to say in its own words. The code and prompt
        buttons cover the usual two questions; this covers the rest, exactly
        like the administrator's "Send to seller" box on Sales Review. A mail
@@ -534,7 +639,11 @@ function workCard(m) {
                 </button>
             </div>
 
+            ${contactHtml}
+
             ${stage}
+
+            ${feedbackHtml}
 
             ${ask}
             ${notesHtml}

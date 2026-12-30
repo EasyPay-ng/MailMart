@@ -169,3 +169,31 @@ export function sellerContact(profile, sale = {}) {
     balance: Number(profile.balance) || 0
   };
 }
+
+/**
+ * The seller's contact details as the seller's own page copied them onto the
+ * sale (`sellerName`, `sellerPhone`, `sellerEmail`).
+ *
+ * Why the copy exists: `users/{uid}` is readable only by that member and by
+ * administrators, so the mail desk — appointed members who are not
+ * administrators — could not look a seller up at all. Rather than open every
+ * member's profile to every desk account, the seller attaches their own name,
+ * phone and registered address to the submission they own; the desk already
+ * reads that document. The sale is theirs to describe, the profile stays
+ * private, and old submissions fill the fields in the next time the seller
+ * opens their Sell Email page.
+ */
+export function saleContact(sale = {}) {
+  const email = String(sale.sellerEmail || "").trim();
+  const phone = String(sale.sellerPhone || "").trim();
+  const name = String(sale.sellerName || "").trim()
+    || (email ? email.split("@")[0] : "");
+  if (!email && !phone && !name) return null;
+  return {
+    name: name || "Unnamed seller",
+    email,
+    phone,
+    tel: telHref(phone),
+    whatsapp: whatsappHref(phone)
+  };
+}

@@ -245,6 +245,19 @@ test("email sale admins can request and send codes to the seller; sellers can an
   const adminDesk = await a.load("js/emaildesk.js");
   const sellerDesk = await seller.load("js/emaildesk.js");
 
+  // A new submission may carry the seller's contact copy; a junk value is
+  // refused so the desk never renders a nested object as a phone number.
+  const submission = {
+    email: "another@example.com", password: "pw", status: "pending", submissions: [], uid: "buyer",
+    claimedBy: null, claimedByEmail: "", claimedAt: null, verificationType: null,
+    verificationStatus: "none", verificationRequestedAt: null, verificationValue: "",
+    sellerName: "Buyer", sellerPhone: "08030000000", sellerEmail: "buyer@example.com",
+    createdAt: now()
+  };
+  await assertSucceeds(sdk.addDoc(sdk.collection(seller.db, "sales"), submission));
+  await assertFails(sdk.addDoc(sdk.collection(seller.db, "sales"),
+    { ...submission, sellerPhone: { nested: true }, createdAt: now() }));
+
   await assertSucceeds(adminDesk.requestVerification({ id: "s1" }, "code", admin));
   assert.equal((await sdk.getDoc(sdk.doc(seller.db, "sales/s1"))).data().verificationStatus, "requested");
   await assertSucceeds(sellerDesk.submitVerification({ id: "s1", verificationType: "code" }, "123456"));
@@ -252,6 +265,19 @@ test("email sale admins can request and send codes to the seller; sellers can an
   await assertFails(sdk.updateDoc(sdk.doc(seller.db, "sales/s1"), {
     adminReply: "654321", updatedAt: now()
   }));
+
+  // The seller attaches the contact details the desk needs — and only those.
+  // This is how a desk account reaches them without reading users/{uid}.
+  await assertSucceeds(sdk.updateDoc(sdk.doc(seller.db, "sales/s1"), {
+    sellerName: "Buyer", sellerPhone: "08030000000", sellerEmail: "buyer@example.com", updatedAt: now()
+  }));
+  assert.equal((await sdk.getDoc(sdk.doc(a.db, "sales/s1"))).data().sellerPhone, "08030000000");
+  await assertFails(sdk.updateDoc(sdk.doc(seller.db, "sales/s1"), {
+    sellerPhone: "08030000001", status: "approved", updatedAt: now()
+  }), "a contact refresh cannot smuggle a status change");
+  await assertFails(sdk.updateDoc(sdk.doc(seller.db, "sales/s1"), {
+    sellerPhone: 8030000000, updatedAt: now()
+  }), "the phone must be text, never a number or an object");
   await assertSucceeds(sdk.updateDoc(sdk.doc(a.db, "sales/s1"), {
     adminReply: "654321", adminReplyBy: admin.email, adminReplyAt: now(), updatedAt: now()
   }));
@@ -264,7 +290,9 @@ test("an appointed sub-admin can claim, work and heartbeat at the desk, but cann
     "sales/desk-1": {
       uid: "buyer", email: "sold@example.com", password: "private", status: "pending", submissions: [],
       claimedBy: null, claimedByEmail: "", claimedAt: null, verificationType: null,
-      verificationStatus: "none", verificationRequestedAt: null, verificationValue: "", createdAt: now()
+      verificationStatus: "none", verificationRequestedAt: null, verificationValue: "",
+      sellerName: "Buyer", sellerPhone: "08030000000", sellerEmail: "buyer@example.com",
+      createdAt: now()
     },
     "sales/desk-2": {
       uid: "buyer", email: "held@example.com", password: "private", status: "pending", submissions: [],
@@ -292,6 +320,13 @@ test("an appointed sub-admin can claim, work and heartbeat at the desk, but cann
   const claimed = (await sdk.getDoc(sdk.doc(desk.db, "sales/desk-1"))).data();
   assert.equal(claimed.claimedBy, "desk");
   assert.equal(claimed.verificationStatus, "requested");
+
+  // The number the desk rings comes from the submission itself, and the desk
+  // cannot rewrite it to point at somebody else.
+  assert.equal(claimed.sellerPhone, "08030000000");
+  await assertFails(sdk.updateDoc(sdk.doc(desk.db, "sales/desk-1"), {
+    sellerPhone: "08099999999", updatedAt: now()
+  }), "a desk account cannot edit the seller's contact details");
 
   // The desk asks the seller things exactly as Sales Review does. A question
   // that is neither a code nor a prompt still reaches the seller's page.

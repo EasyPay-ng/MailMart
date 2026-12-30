@@ -1048,7 +1048,7 @@ body::before{
 
 <script type="module">
 
-import { auth, db, onAuthStateChanged, signOut, collection, addDoc, doc, getDocs, query, where, updateDoc, onSnapshot, arrayUnion, serverTimestamp, firestoreErrorText } from "./js/firebase.js";
+import { auth, db, onAuthStateChanged, signOut, collection, addDoc, doc, getDoc, getDocs, query, where, updateDoc, onSnapshot, arrayUnion, serverTimestamp, firestoreErrorText } from "./js/firebase.js";
 import { submitVerification } from "./js/emaildesk.js";
 import { formatNaira } from "./js/wallet.js";
 import { mountMobileSidebar } from "./js/mobile-sidebar.js";
@@ -1061,9 +1061,70 @@ onAuthStateChanged(auth,(user)=>{
         window.location.href="login.html";
         return;
     }
+    /* The desk can only reach a seller through the contact details the seller
+       puts on the sale, so load them before the first submission/refresh. */
+    loadSellerContact(user);
+
     /* reload the seller's existing sale after a refresh / revisit */
     restoreLatestSale(user.uid);
 });
+
+/* ------------------------------------------------------------------
+   Contact details the desk can actually use.
+
+   The mail desk is staffed by appointed members, not administrators, and
+   `users/{uid}` is readable only by its owner and by administrators. So the
+   seller copies their own name, phone and registered address onto the sale
+   they own; the desk already reads that document, and nobody has to hand
+   every member's profile to every desk account.
+------------------------------------------------------------------ */
+let sellerContact = {};
+let contactReady = Promise.resolve({});
+
+function saleContactFields(profile, user) {
+    return {
+        sellerName: String(profile.displayName || profile.username || "").trim().slice(0, 80),
+        sellerPhone: String(profile.phone || "").trim().slice(0, 32),
+        sellerEmail: String((user && user.email) || profile.email || "").trim().slice(0, 120)
+    };
+}
+
+function loadSellerContact(user) {
+    contactReady = getDoc(doc(db, "users", user.uid))
+        .then((snap) => {
+            sellerContact = saleContactFields(snap.exists() ? snap.data() : {}, user);
+            return sellerContact;
+        })
+        .catch((err) => {
+            console.warn("Could not read your contact details for the desk:", err);
+            /* The seller can still submit; the desk will ask for a number. */
+            sellerContact = saleContactFields({}, user);
+            return sellerContact;
+        });
+    return contactReady;
+}
+
+/* Attach the details to a sale that predates them (or whose phone changed),
+   so an old submission becomes reachable the next time the seller opens this
+   page. One attempt per sale per visit — a refused write is reported, not
+   retried in a loop. */
+const contactRefreshed = new Set();
+
+function refreshSaleContact() {
+    if (!saleId || !currentSale) return;
+    if (!sellerContact.sellerPhone && !sellerContact.sellerEmail) return;
+    const stale = ["sellerName", "sellerPhone", "sellerEmail"].some(
+        (key) => String(currentSale[key] || "") !== String(sellerContact[key] || ""));
+    if (!stale || contactRefreshed.has(saleId)) return;
+
+    contactRefreshed.add(saleId);
+    updateDoc(doc(db, "sales", saleId), {
+        ...sellerContact,
+        updatedAt: serverTimestamp()
+    }).catch((err) => {
+        console.warn("Could not attach your contact details to this sale:", err);
+    });
+}
 
 /* Logout */
 document.getElementById("logoutBtn").addEventListener("click",async()=>{
@@ -1124,6 +1185,19 @@ function setStatus(status){
     pill.className="pill "+s.cls;
     pill.textContent=s.label;
     let msg=s.msg;
+
+    /* A rejected sale used to say only "contact admin for the reason". The
+       reason is now recorded by whoever rejected it, so show it here. */
+    if(status==="rejected"){
+        const reason=String(currentSale&&currentSale.rejectionReason||"").trim();
+        const by=String(currentSale&&currentSale.reviewedBy||"").trim();
+        if(reason){
+            msg="✕ Your submission was <b>rejected</b>."+
+                (by?" Reviewed by <b>"+escapeHtml(by)+"</b>.":"")+
+                "<br><b>Reason:</b> "+escapeHtml(reason)+
+                "<br>If you think that is a mistake, reply in the box below.";
+        }
+    }
     if(status==="paid"){
         const payout=currentSale&&Number(currentSale.payout)||0;
         if(payout>0){
@@ -1226,6 +1300,11 @@ saleForm.addEventListener("submit",async(e)=>{
         return;
     }
 
+    /* Wait for the contact read so the desk can reach this seller from the
+       moment the mail lands. A failure here is not fatal: the submission is
+       still accepted and the details can be attached later. */
+    await contactReady;
+
     /* save to Firestore so the admin receives it. Keep rendering outside the
        Firestore catch: a UI error after a successful write must never be
        mislabeled as a Firestore failure or make the seller think the sale did
@@ -1245,6 +1324,9 @@ saleForm.addEventListener("submit",async(e)=>{
             verificationStatus:"none",
             verificationRequestedAt:null,
             verificationValue:"",
+            sellerName:sellerContact.sellerName||"",
+            sellerPhone:sellerContact.sellerPhone||"",
+            sellerEmail:sellerContact.sellerEmail||user.email||"",
             createdAt:serverTimestamp()
         });
     }catch(err){
@@ -1329,6 +1411,7 @@ function loadSale(id,data){
     /* live updates from admin */
     if(unsubSale) unsubSale();
     setVerification(data);
+    refreshSaleContact();
 
     unsubSale=onSnapshot(doc(db,"sales",id),(snap)=>{
         if(snap.exists()){
@@ -1337,6 +1420,7 @@ function loadSale(id,data){
             if(sd.email) submittedEmail=sd.email;
             setStatus(sd.status||"pending");
             setVerification(sd);
+            refreshSaleContact();
         }
     },(err)=>{
         console.error("Could not sync your sale status:",err);
