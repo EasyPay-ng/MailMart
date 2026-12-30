@@ -358,9 +358,14 @@ test("an appointed sub-admin can claim, work and heartbeat at the desk, but cann
   // flag on their own profile.
   await assertFails(sdk.updateDoc(sdk.doc(desk.db, "users/desk"), { isSubAdmin: false, updatedAt: now() }));
 
-  // Desk access is narrow: no other member's profile (Sales Review contact
-  // details stay admin-only) and no wallet-admin ledger dump.
-  await assertFails(sdk.getDoc(sdk.doc(desk.db, "users/buyer")));
+  // The desk reads the registration details of the seller it is holding — one
+  // profile by uid — but it cannot list the member directory (that is how the
+  // Desk Team search works, and it stays administrator-only), and it never sees
+  // the wallet-admin ledger.
+  await assertSucceeds(sdk.getDoc(sdk.doc(desk.db, "users/buyer")));
+  await assertFails(sdk.getDocs(sdk.collection(desk.db, "users")));
+  await assertFails(sdk.getDocs(sdk.query(
+    sdk.collection(desk.db, "users"), sdk.where("isSubAdmin", "==", true))));
   await assertFails(sdk.getDocs(sdk.collection(desk.db, "transactions")));
 
   // A plain member (profile with no isSubAdmin field at all) gets none of this.

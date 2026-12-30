@@ -185,12 +185,14 @@ test("the admin sales page shows the seller's contact details and puts unattende
   assert.match(desk, /href="mailto:\$\{esc\(contact\.email\)\}"/, "the registered email is a mailto: link");
   assert.doesNotMatch(desk, /sc-row/, "the admin contact block is not copied wholesale");
 
-  // A mail whose seller never attached the details falls back in two ways:
-  // an administrator's desk view reads the profile (guarded by the role flag),
-  // and the holder can save the number the seller gives them.
-  assert.match(desk, /viewerIsAdmin = Boolean\(access\.isAdmin\)/, "the admin flag comes from the desk role check");
-  assert.match(desk, /if \(!viewerIsAdmin \|\| !uid\) return;/, "only an administrator's view reads a profile");
-  assert.match(desk, /function backfillContact\(/, "an admin reads the profile once, then repairs the mail for the whole desk");
+  // A mail whose seller never attached the details falls back to the details
+  // that member gave at registration — one profile by uid, never a directory
+  // listing — and, failing that, to the number the seller gives on the phone.
+  assert.match(desk, /getDoc\(doc\(db, "users", uid\)\)/, "the registration details come from users/{uid}");
+  assert.match(desk, /if \(!uid\) return;/, "any desk account may look the seller up by the uid on the mail");
+  assert.doesNotMatch(desk, /getDocs\(collection\(db, "users"\)\)/, "the desk never lists the member directory");
+  assert.match(desk, /From the details this seller gave at registration/, "the panel says where the details came from");
+  assert.match(desk, /function backfillContact\(/, "an administrator also repairs the sale so the number survives offline");
   assert.match(desk, /data-act="save-phone"/, "the holder can save a number the seller gives them");
   assert.match(desk, /saveSellerPhone\(mail, phone, me\)/);
   assert.match(desk, /This submission carries no contact details yet/, "an empty panel says so");

@@ -168,7 +168,14 @@ service cloud.firestore {
           && sameMoney(d.balance, resource.data.balance - tx.amount);
       }
 
-      allow read: if signedIn() && (userId == uid() || isAdmin());
+      // A desk account needs the registration details of the person whose
+      // mail it is working — the name and phone number that member signed up
+      // with — so a sub-admin may fetch ONE profile by uid. Listing the member
+      // directory stays administrator-only (`get` and `list` are separate
+      // rules on purpose): the desk cannot enumerate members, only look up the
+      // seller whose uid it already has from a sale.
+      allow get: if signedIn() && (userId == uid() || isAdmin() || isSubAdmin());
+      allow list: if signedIn() && (userId == uid() || isAdmin());
 
       // A new profile must belong to the caller, start with no balance, and
       // can only claim isAdmin when the caller's own email is on the list.

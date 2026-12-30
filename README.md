@@ -733,30 +733,37 @@ before allowing the write.
 **Who to ring.** A seller who is offline is not going to answer a code request,
 so every mail on the desk carries the seller's contact panel: name, phone (a
 `tel:` link plus a **WhatsApp** shortcut for Nigerian numbers) and the address
-they registered with. The desk cannot read `users/{uid}` — the rules keep a
-member's profile to its owner and to administrators — so the seller copies
-those three fields onto the submission they own when they use **Sell Email**
-(`sellerName`, `sellerPhone`, `sellerEmail`), and refreshes them each time they
-open that page. That is also how an older submission becomes reachable: the next
-visit fills the fields in — the refresh waits for the profile read to land
-rather than racing the sale snapshot, which is what used to leave the panel
-empty on the one visit that mattered. `js/email-queue.js#saleContact()`
-normalises the number for both links; a submission with no details says so
-instead of inventing one. The wallet balance is deliberately absent — it lives
-on the profile, and a figure copied onto a sale would be stale the moment it was
-written.
+the member registered with. Those are **the details from registration**, read
+from `users/{uid}`:
 
-Two safety nets cover the mail whose seller never comes back to the page:
+* the rules allow a desk account to **get one profile by uid** — the seller
+  whose uid it already has from a sale — but not to **list** the member
+  directory, which stays administrator-only. `get` and `list` are separate
+  rules on purpose;
+* the panel says where the details came from (*"From the details this seller gave
+  at registration"*), and the wallet balance is never rendered on the desk even
+  though the profile carries it;
+* one profile read per seller per session, cached, so a desk full of mails does
+  not hammer Firestore.
 
-* **An administrator's desk view** reads the profile it is already allowed to
-  read, shows the number, and copies it onto the sale once (`backfillContact`),
-  so the appointed desk members inherit it. A sub-admin's view never asks for a
-  profile — the rules would refuse it, and the page checks the role flag first.
+The seller's own page also copies `sellerName`, `sellerPhone` and `sellerEmail`
+onto the submission (**Sell Email**), which is what the queue cards use and what
+keeps the number visible when a profile read is refused — for example before the
+rules are deployed. That refresh waits for the profile read to land rather than
+racing the sale snapshot, which is what used to leave the panel empty on the one
+visit that mattered. `js/email-queue.js#saleContact()` normalises the number for
+both links; a submission with no details says so instead of inventing one.
+
+Two more safety nets:
+
+* **An administrator's desk view** can also write the registration details onto
+  the sale once (`backfillContact`), so the copy survives an offline session and
+  shows on the queue card for everyone.
 * **Whoever is holding the mail** can save the number the seller gives them over
-  the phone ("Save number" under the empty panel). `saveSellerPhone()` writes
-  `sellerPhone` and `sellerContactBy`; the rules allow it *only* while the field
-  is still blank, so a later holder cannot quietly point the call at a different
-  number.
+  the phone ("Save number" under the empty panel) when the registration has no
+  phone on it at all. `saveSellerPhone()` writes `sellerPhone` and
+  `sellerContactBy`; the rules allow it *only* while the field is still blank, so
+  a later holder cannot quietly point the call at a different number.
 
 The desk also shows **who did what** on a mail — "Asked by" the account that
 requested the code or prompt, "Reviewed by" whoever completed or rejected it,
@@ -787,11 +794,10 @@ profile under the rules) and renders it on the card:
   different thing from the mailbox being sold (the card labels both).
 * **Wallet** — the balance a payout would land in.
 
-Sales Review reads the profile because an administrator may; the mail desk gets
-the same name, phone and email from the copy the seller attaches to the
-submission instead (see **Who to ring** above), and sees the reviewer and
-rejection reason on the card so a decision taken by an appointed account is
-never anonymous.
+Sales Review lists the member directory because an administrator may; the mail
+desk reads the same name, phone and email for one seller at a time, and sees the
+reviewer and rejection reason on the card so a decision taken by an appointed
+account is never anonymous.
 
 `js/email-queue.js` also decides what still needs a person, so unattended mail
 does not sink under everything already handled:
@@ -817,10 +823,12 @@ one instead of hiding the contact details and the ordering.
 ### A word on what this workflow stores
 
 It collects account passwords, and it has sub-admins signing into those
-accounts on their own phones. Each submission also carries a copy of the
-seller's name, phone and registered address, so that the desk — which cannot
-read member profiles — can reach them; that copy is readable by administrators
-and by anyone on the desk, and it disappears with the sale. The rules keep passwords readable only by the
+accounts on their own phones. It also makes every member's registration details
+(name, phone, registered address) readable by anyone on the desk, one seller at
+a time, because the person who has to ring them needs a number. Each submission
+carries a copy as well, and that copy disappears with the sale. Anyone appointed
+to the desk should be treated as someone who can see a member's contact details
+and the passwords of the mailboxes in the queue. The rules keep passwords readable only by the
 seller, administrators and whoever is on the desk — but that is access
 control, not protection. This concentrates a great deal of legal and security
 exposure in one place, and it deserves advice before real accounts flow

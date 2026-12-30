@@ -299,8 +299,8 @@ let seenQueueIds = null;   // null until the first snapshot arrives
 let revealed = new Set();
 let seenNotes = new Map();   // mail id -> how many seller notes already seen
 let drafts = new Map();      // mail id -> message half-typed in the desk box
-let viewerIsAdmin = false;   // administrators may read a seller's profile; sub-admins may not
-const profileContacts = new Map();  // seller uid -> contact from users/{uid}, or null
+let viewerIsAdmin = false;   // administrators can also repair the sale document
+const profileContacts = new Map();  // seller uid -> registration contact, or null
 const pendingProfiles = new Set();  // seller uids already being looked up
 const backfilledContacts = new Set(); // mail ids already repaired from a profile
 
@@ -332,9 +332,10 @@ onAuthStateChanged(auth, async (user) => {
     const teamLink = $("deskTeamLink");
     if (teamLink) teamLink.hidden = !access.isAdmin;
 
-    /* Only an administrator may read another member's profile, so only an
-       administrator's desk view can fall back to it for a mail whose seller
-       never attached any contact details. */
+    /* Kept for the one thing that is still administrator-only: repairing the
+       sale document itself (backfillContact). The registration details of a
+       seller are readable by any desk account — one profile by uid, never the
+       member directory. */
     viewerIsAdmin = Boolean(access.isAdmin);
 
     me = user;
@@ -523,14 +524,17 @@ function contactPanel(contact, note = "") {
 }
 
 /**
- * Administrators only: the seller profile is where the details really live, so
- * an administrator's desk view can look it up for a mail whose seller never
- * attached them. Everyone else's view stays exactly as it was — the rules
- * refuse that read for an appointed account, and this never asks.
+ * The details a member gave at registration — name, phone, the address they
+ * signed up with — read from users/{uid}.
+ *
+ * The rules let a desk account fetch one profile by uid but not list the
+ * directory, so this can only ever ask about the seller whose uid came from a
+ * mail the desk can already see. One read per seller per session; a refusal
+ * (rules not deployed, for instance) leaves the manual "Save number" path.
  */
 function ensureProfileContact(mail) {
     const uid = mail && mail.uid;
-    if (!viewerIsAdmin || !uid) return;
+    if (!uid) return;
     if (profileContacts.has(uid) || pendingProfiles.has(uid)) return;
 
     pendingProfiles.add(uid);
@@ -637,12 +641,12 @@ function workCard(m) {
     /* Who to ring.
 
        The seller's own page copies their name, phone and registered address
-       onto the submission, because users/{uid} is readable only by its owner
-       and by administrators. A mail that predates that copy — or whose seller
-       never came back to the page — has two safety nets: an administrator's
-       desk view reads the profile (and backfills the sale for everyone), and
-       whoever is holding the mail can save the number the seller gives them
-       over the phone or in the message box. */
+       onto the submission. A mail that predates that copy — or whose seller
+       never came back to the page — falls back to the details the member gave
+       at registration: one profile read by uid, which the rules allow for a
+       desk account but never as a directory listing. If even that has no
+       number, whoever is holding the mail can save the one the seller gives
+       them over the phone or in the message box. */
     const contact = saleContact(m);
     let contactHtml;
 
@@ -652,17 +656,22 @@ function workCard(m) {
             : "");
     } else {
         ensureProfileContact(m);
-        const fromProfile = profileContacts.get(m.uid);
-        if (fromProfile) {
-            contactHtml = contactPanel(fromProfile, "Read from the seller's profile (administrator view).");
+
+        const registered = profileContacts.get(m.uid);
+        const fromRegistration = registered && (registered.phone || registered.email);
+        if (fromRegistration) {
+            contactHtml = contactPanel(registered, "From the details this seller gave at registration.");
         } else {
             const looking = pendingProfiles.has(m.uid);
+            const known = profileContacts.has(m.uid);
             contactHtml = `
                 <div class="contact none">
                     <div>${
                         looking
-                            ? "Looking up the seller's contact details…"
-                            : "This submission carries no contact details yet. Ask the seller in the message box below, or save the number they give you."
+                            ? "Looking up the seller's registration details…"
+                            : known
+                                ? "The seller's registration has no phone number on it. Ask them below, or save the number they give you."
+                                : "This submission carries no contact details yet. Ask the seller in the message box below, or save the number they give you."
                     }</div>
                     <div class="row" style="margin-top:9px">
                         <input class="in" type="tel" inputmode="tel" id="phone-${esc(m.id)}"
