@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="css/app.css">
 
 <style>
+.back-link[hidden]{display:none!important}
 .mail{
     border-radius:16px;padding:16px 17px;margin-bottom:12px;
     background:rgba(255,255,255,.035);
@@ -100,7 +101,7 @@
         <div class="brand"><span class="dot">M</span> Mail Desk</div>
         <div class="actions">
             <button class="back-link" id="notifyBtn">Enable alerts</button>
-            <a class="back-link" href="admin-team.html">Team</a>
+            <a class="back-link" href="admin-team.html" id="deskTeamLink" hidden>Team</a>
             <a class="back-link" href="dashboard.html">Dashboard</a>
             <button class="back-link" id="logoutBtn">Log out</button>
         </div>
@@ -167,7 +168,7 @@
 import {
     auth, signOut, onAuthStateChanged, firestoreErrorHtml, firestoreErrorSummary
 } from "./js/firebase.js";
-import { adminStatus, showAccessCheckFailure } from "./js/admin.js";
+import { deskStatus, showAccessCheckFailure } from "./js/admin.js";
 import { formatDate } from "./js/wallet.js";
 import {
     watchQueue,
@@ -185,8 +186,6 @@ import {
     MAIL_STATUS,
     VERIFY_STATUS
 } from "./js/emaildesk.js";
-
-import { getDoc, doc, db } from "./js/firebase.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) =>
@@ -209,24 +208,24 @@ onAuthStateChanged(auth, async (user) => {
         return;
     }
 
-    const status = await adminStatus(user);
-    if (!status.isAdmin) {
-        let snap = null;
-        let readError = status.error;
-        try {
-            snap = await getDoc(doc(db, "users", user.uid));
-        } catch (err) {
-            readError = err;
-        }
-        const isSub = !!(snap && snap.exists() && snap.data().isSubAdmin === true);
-        if (!isSub) {
-            /* If the lookup itself was refused, this is not "you are not on the
-               desk" — it is "the desk could not be reached". Say which. */
-            if (readError) return showAccessCheckFailure(readError, "desk access");
-            window.location.href = "dashboard.html";
-            return;
-        }
+    /* One server-side role read decides the desk: isAdmin (full admin) or
+       isSubAdmin (appointed on Desk Team). Reading from the server matters
+       here — a profile cached before promotion would otherwise keep the
+       appointed sub-admin out. */
+    const access = await deskStatus(user);
+    if (!access.canAccessDesk) {
+        /* If the lookup itself was refused, this is not "you are not on the
+           desk" — it is "the desk could not be reached". Say which. */
+        if (access.error) return showAccessCheckFailure(access.error, "desk access");
+        window.location.href = "dashboard.html";
+        return;
     }
+
+    /* Desk Team manages who is on the desk, so it stays administrator-only.
+       A sub-admin gets the desk (including Who's online); the Team link is
+       only shown to administrators instead of bouncing sub-admins away. */
+    const teamLink = $("deskTeamLink");
+    if (teamLink) teamLink.hidden = !access.isAdmin;
 
     me = user;
     start(user);

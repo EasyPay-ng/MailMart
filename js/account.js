@@ -134,7 +134,10 @@ export async function ensureUserProfile(user, profile = {}) {
     return { created: false, exists: true, data: snap.data() };
   }
 
-  const email = user.email || profile.email || "";
+  // Store the address lower-cased: Desk Team looks sub-admins up by exact
+  // email, and a mixed-case stored address would make an appointed user
+  // unfindable. The rules compare case-insensitively, so this stays valid.
+  const email = String(user.email || profile.email || "").trim().toLowerCase();
   const displayName =
     profile.displayName || user.displayName || profile.username || (email.split("@")[0] || "Member");
 

@@ -91,7 +91,8 @@ export async function createApp(seed = {}, options = {}) {
   const api = {
     db, auth, doc, collection, runTransaction,
     Timestamp: { fromMillis: (ms) => new Date(ms) },
-    getDoc: async (r) => snapshot(r), getDocs,
+    getDoc: async (r) => snapshot(r),
+    getDocFromServer: async (r) => snapshot(r), getDocs,
     serverTimestamp: () => ({ __stamp: true }), increment: (amount = 1) => ({ __increment: Number(amount) }),
     arrayUnion: (...values) => ({ __union: true, values }),
     query: (c, ...conditions) => ({ kind: "query", path: c.path, conditions }),

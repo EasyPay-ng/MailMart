@@ -55,6 +55,17 @@ function rows(snapshot) {
   return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
+/**
+ * User profiles keyed by document id. The document id is the authoritative
+ * uid: older/imported profiles may carry no `uid` field (or a stale one),
+ * and promotion/removal must update users/{documentId}, not whatever the
+ * copied data happens to claim. Sales rows must NOT use this — a sale's
+ * document id is the sale id, while its `uid` field is the seller.
+ */
+function userRows(snapshot) {
+  return snapshot.docs.map((d) => ({ ...d.data(), id: d.id, uid: d.id }));
+}
+
 /* ------------------------------------------------------------------ */
 /* live views                                                          */
 /* ------------------------------------------------------------------ */
@@ -289,8 +300,21 @@ export function chime() {
 export async function findUsersByEmail(email) {
   const term = String(email || "").trim().toLowerCase();
   if (!term) return [];
-  const snap = await getDocs(query(collection(db, "users"), where("email", "==", term)));
-  return rows(snap);
+  const matches = (user) =>
+    String(user.email || "").trim().toLowerCase() === term;
+
+  const exact = await getDocs(query(collection(db, "users"), where("email", "==", term)));
+  const found = userRows(exact).filter(matches);
+  if (found.length) return found;
+
+  /* Older/imported profiles can store the address with its original
+     capitalisation, and Firestore equality is case-sensitive — a lowercase
+     search would miss them and the appointment would silently never happen.
+     This helper only runs on the administrator Desk Team page (the rules
+     already forbid non-admins from listing users), so fall back to a
+     case-insensitive scan there rather than reporting "no such account". */
+  const all = await getDocs(collection(db, "users"));
+  return userRows(all).filter(matches);
 }
 
 export async function setSubAdmin(uid, value) {

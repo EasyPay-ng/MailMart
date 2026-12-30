@@ -68,7 +68,11 @@ service cloud.firestore {
     function isSubAdmin() {
       return signedIn()
         && exists(/databases/$(database)/documents/users/$(uid()))
-        && get(/databases/$(database)/documents/users/$(uid())).data.isSubAdmin == true;
+        // Most profiles predate this flag and have no isSubAdmin field at
+        // all. A missing flag is simply false; direct field access would
+        // error, and a rules error can poison the wider allow expression
+        // (the same trap isFlaggedAdmin() already guards against above).
+        && get(/databases/$(database)/documents/users/$(uid())).data.get('isSubAdmin', false) == true;
     }
 
     // A `get` for a document that is not there yet has a null resource.

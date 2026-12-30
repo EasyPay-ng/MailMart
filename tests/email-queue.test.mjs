@@ -17,6 +17,7 @@ import {
   waitingLabel,
   whatsappHref
 } from "../js/email-queue.js";
+import { createApp, profile } from "./helpers/firebase-mock.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const DAY = 24 * 60 * 60 * 1000;
@@ -177,4 +178,60 @@ test("the admin sales page shows the seller's contact details and puts unattende
   // only allow an administrator to read another member's profile.
   const desk = await fs.readFile(path.join(root, "subadmin-desk.html"), "utf8");
   assert.doesNotMatch(desk, /sellerContact|email-queue\.js|sc-row/, "the mail desk never renders member contact details");
+});
+
+test("deskStatus admits an appointed sub-admin and an administrator, but not a plain member", async () => {
+  const app = await createApp({
+    "users/desk": { ...profile("desk"), isSubAdmin: true },
+    "users/member": profile("member")
+  }, { user: { uid: "desk", email: "desk@example.com" } });
+  const roles = await app.load("js/admin.js");
+
+  const subAdmin = await roles.deskStatus({ uid: "desk", email: "desk@example.com" });
+  assert.equal(subAdmin.isAdmin, false);
+  assert.equal(subAdmin.isSubAdmin, true);
+  assert.equal(subAdmin.canAccessDesk, true);
+
+  const member = await roles.deskStatus({ uid: "member", email: "member@example.com" });
+  assert.equal(member.isSubAdmin, false);
+  assert.equal(member.canAccessDesk, false);
+
+  const namedAdmin = await roles.deskStatus({ uid: "boss", email: "baasituoppor01@gmail.com" });
+  assert.equal(namedAdmin.isAdmin, true);
+  assert.equal(namedAdmin.canAccessDesk, true);
+});
+
+test("findUsersByEmail finds a legacy mixed-case profile and promotes by document id", async () => {
+  const app = await createApp({
+    // Legacy/imported shape: mixed-case stored email and no uid field at all.
+    "users/legacy": { email: "Legacy@Example.com", balance: 0, status: "active" }
+  }, { user: { uid: "boss", email: "boss@example.com" } });
+  const desk = await app.load("js/emaildesk.js");
+
+  const found = await desk.findUsersByEmail("legacy@example.com");
+  assert.equal(found.length, 1);
+  assert.equal(found[0].uid, "legacy", "the document id is the uid to update");
+  assert.equal(found[0].id, "legacy");
+
+  await desk.setSubAdmin(found[0].uid, true);
+  assert.equal(app.data("users/legacy").isSubAdmin, true);
+});
+
+test("the desk page and dashboard route sub-admins to the desk, and the rules tolerate a missing flag", async () => {
+  const deskPage = await fs.readFile(path.join(root, "subadmin-desk.html"), "utf8");
+  assert.match(deskPage, /deskStatus\(user\)/, "the desk decides access from the role flags, not isAdmin alone");
+  assert.match(deskPage, /access\.canAccessDesk/, "admins and appointed sub-admins both enter");
+  assert.match(deskPage, /id="deskTeamLink" hidden/, "Desk Team starts hidden");
+  assert.match(deskPage, /teamLink\.hidden = !access\.isAdmin/, "only administrators see the Desk Team link");
+
+  const dashboard = await fs.readFile(path.join(root, "dashboard.html"), "utf8");
+  assert.match(dashboard, /id="setDeskRow"[^>]*hidden/, "the dashboard desk row starts hidden");
+  assert.match(dashboard, /href="subadmin-desk\.html"/, "the dashboard links appointed sub-admins to their desk");
+  assert.match(dashboard, /status\.isAdmin \|\| status\.isSubAdmin/, "the desk row shows for admins and sub-admins");
+
+  const rules = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
+  assert.match(rules, /\.data\.get\('isSubAdmin', false\) == true/, "a profile without the flag reads as not a sub-admin, not an error");
+
+  const adminJs = await fs.readFile(path.join(root, "js/admin.js"), "utf8");
+  assert.match(adminJs, /getDocFromServer/, "role checks read the server copy, not a pre-promotion cache");
 });

@@ -258,6 +258,58 @@ test("email sale admins can request and send codes to the seller; sellers can an
   assert.equal((await sdk.getDoc(sdk.doc(seller.db, "sales/s1"))).data().adminReply, "654321");
 });
 
+test("an appointed sub-admin can claim, work and heartbeat at the desk, but cannot self-promote or read admin data", async () => {
+  await seed({
+    "users/desk": { ...profile("desk"), isSubAdmin: true },
+    "sales/desk-1": {
+      uid: "buyer", email: "sold@example.com", password: "private", status: "pending", submissions: [],
+      claimedBy: null, claimedByEmail: "", claimedAt: null, verificationType: null,
+      verificationStatus: "none", verificationRequestedAt: null, verificationValue: "", createdAt: now()
+    }
+  });
+  const deskUser = user("desk");
+  const desk = await client("desk");
+  const deskModule = await desk.load("js/emaildesk.js");
+
+  // The desk page's own reads: the unclaimed queue and who's online.
+  await assertSucceeds(sdk.getDocs(sdk.query(
+    sdk.collection(desk.db, "sales"), sdk.where("claimedBy", "==", null), sdk.orderBy("createdAt", "asc"))));
+  await assertSucceeds(deskModule.heartbeat(deskUser));
+  await assertSucceeds(sdk.getDocs(sdk.collection(desk.db, "presence")));
+
+  await assertSucceeds(deskModule.claimMail({ id: "desk-1" }, deskUser));
+  await assertSucceeds(deskModule.requestVerification({ id: "desk-1" }, "code", deskUser));
+  const claimed = (await sdk.getDoc(sdk.doc(desk.db, "sales/desk-1"))).data();
+  assert.equal(claimed.claimedBy, "desk");
+  assert.equal(claimed.verificationStatus, "requested");
+
+  // The appointment is administrator-only: a sub-admin cannot toggle the
+  // flag on their own profile.
+  await assertFails(sdk.updateDoc(sdk.doc(desk.db, "users/desk"), { isSubAdmin: false, updatedAt: now() }));
+
+  // Desk access is narrow: no other member's profile (Sales Review contact
+  // details stay admin-only) and no wallet-admin ledger dump.
+  await assertFails(sdk.getDoc(sdk.doc(desk.db, "users/buyer")));
+  await assertFails(sdk.getDocs(sdk.collection(desk.db, "transactions")));
+
+  // A plain member (profile with no isSubAdmin field at all) gets none of this.
+  const member = await client("buyer");
+  await assertFails(sdk.getDocs(sdk.query(
+    sdk.collection(member.db, "sales"), sdk.where("claimedBy", "==", null), sdk.orderBy("createdAt", "asc"))));
+  await assertFails(sdk.getDocs(sdk.collection(member.db, "presence")));
+
+  // Promotion by email reaches a legacy profile: mixed-case stored address,
+  // no uid field — the document id is what gets updated.
+  await seed({ "users/legacy-desk": { email: "LegacyDesk@Example.com", balance: 0, status: "active" } });
+  const a = await client(admin.uid);
+  const adminDesk = await a.load("js/emaildesk.js");
+  const found = await adminDesk.findUsersByEmail("legacydesk@example.com");
+  assert.equal(found.length, 1);
+  assert.equal(found[0].uid, "legacy-desk");
+  await assertSucceeds(adminDesk.setSubAdmin(found[0].uid, true));
+  assert.equal((await sdk.getDoc(sdk.doc(a.db, "users/legacy-desk"))).data().isSubAdmin, true);
+});
+
 test("admin email payout and one-time referral reward commit together under real rules", async () => {
   await seed({ "sales/s1": { uid: "buyer", status: "approved", email: "sold@example.com" } });
   const a = await client(admin.uid); const wallet = await a.load("js/wallet.js");
