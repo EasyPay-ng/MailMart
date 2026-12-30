@@ -765,6 +765,37 @@ Two more safety nets:
   `sellerContactBy`; the rules allow it *only* while the field is still blank, so
   a later holder cannot quietly point the call at a different number.
 
+**Approve, then credit — from the desk.** The card carries the whole outcome
+for any mail the desk is holding, not only for the ones where the seller came
+back with a code: type the payout in **Payout ₦**, **Worked — approve**, then
+**Credit seller wallet**. The amount is whatever the person who approves types;
+there is no fixed rate to keep in step with, and no second screen to visit.
+
+Both the desk and Sales Review do the same thing under the hood:
+`js/wallet.js#payEmailSale()` runs one transaction that marks the sale `paid`,
+credits `users/{uid}.balance`, and appends `transactions/email_payout_<saleId>`
+— wallet and audit trail land together or not at all. What differs is who is
+trusted to move which wallet, because a sub-admin is not an administrator:
+
+* **An administrator** at the desk (or on Sales Review) pays any approved sale,
+  and the seller's invite reward is settled out of the same transaction, on the
+  same terms as before.
+* **A desk account** may only pay a mail it is *holding*, and the credit it
+  writes names the sale on the wallet (`users/{uid}.lastPayoutSaleId`). The
+  rules use that name: the new balance must equal the `balanceAfter` of the
+  ledger row for *that* sale, that row must belong to *that* seller, and the
+  sale must be one the caller holds and is marking paid. A sale that already
+  credited the wallet cannot be named again, so one paid mail credits one
+  wallet once — and a desk account cannot mint a balance with no mail to show
+  for it. Cumulative arithmetic is never checked (that is `payEmailSale`'s job);
+  the rules check that the number is one a real payout produced.
+* **A seller who was invited by another member** is left to an administrator.
+  Their payout also pays the inviter, which is a third wallet — administrator-
+  only. The desk card says so and disables the button instead of failing on a
+  refusal, and `payEmailSale()` refuses it before writing anything.
+* A **paid** mail is finished: the desk can no longer push it back to
+  approved/rejected, so a settled wallet cannot be reopened for a second payout.
+
 The desk also shows **who did what** on a mail — "Asked by" the account that
 requested the code or prompt, "Reviewed by" whoever completed or rejected it,
 and the **reason** when it was rejected. Those fields were always written and
@@ -815,7 +846,10 @@ The **Needs action** filter shows only those, with a live count, and the
 and inside one priority the mail that has waited longest leads. Each card also
 states how long it has been waiting and whether anybody has picked it up. All
 of that is pure logic in `js/email-queue.js` and covered by
-`tests/email-queue.test.mjs`.
+`tests/email-queue.test.mjs`; the payout path is covered by
+`tests/desk-payout.test.mjs` (the desk credits its own mail, refuses a mail
+somebody else holds, refuses an invited seller, and an administrator keeps the
+full referral settlement).
 
 `admin-email.html` is the older copy of this screen; it now links to the full
 one instead of hiding the contact details and the ordering.
@@ -830,7 +864,12 @@ carries a copy as well, and that copy disappears with the sale. Anyone appointed
 to the desk should be treated as someone who can see a member's contact details
 and the passwords of the mailboxes in the queue. The rules keep passwords readable only by the
 seller, administrators and whoever is on the desk — but that is access
-control, not protection. This concentrates a great deal of legal and security
+control, not protection. It is also now someone who can **move money**: a desk
+account credits the seller of a mail it holds, in the amount it types. The
+rules bound that tightly — the mail has to be one it holds, the wallet write
+has to match the ledger row that names that sale, the seller cannot be an
+invited member, and one sale pays once — but the figure is still a person's
+judgement, so appoint accordingly. This concentrates a great deal of legal and security
 exposure in one place, and it deserves advice before real accounts flow
 through it.
 
@@ -1089,7 +1128,7 @@ Google button on the register page no longer rewrites an existing profile
 | `js/marketplace.js` | KYC, listings, orders, pricing |
 | `css/app.css` | Shared component foundation |
 | `css/light-theme.css` | Marketplace-inspired light palette across 20 non-storefront pages |
-| `subadmin-desk.html` | The mail desk: claim, verify, ask the seller, complete |
+| `subadmin-desk.html` | The mail desk: claim, verify, ask the seller, approve and pay |
 | `admin-team.html` | Promote sub-admins, see who handled what |
 | `admin-users.html` | Every user's profile, registration details and transactions (read-only) |
 | `js/user-directory.js` | User search/sort and ledger totals behind `admin-users.html` |

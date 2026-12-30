@@ -3,6 +3,10 @@
 // Money moves in two steps on purpose:
 //   1. the owner raises a *pending* request (deposit or withdrawal);
 //   2. an administrator settles it, which is the only thing that moves funds.
+// The one other way funds move is an approved email sale: an administrator
+// pays it from Sales Review, or the desk account holding that mail pays it
+// from the mail desk. Both go through payEmailSale() below, and the rules tie
+// the desk's credit to the mail it is holding.
 //
 // Step 2 runs inside runTransaction() so the ledger entry and the balance
 // update either both land or neither does — a half-applied transfer is the
@@ -483,7 +487,7 @@ export async function creditWallet({ identifier, amount, reason, adminUser }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* email sale payouts (administrator only)                             */
+/* email sale payouts (Sales Review and the mail desk)                 */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -496,17 +500,32 @@ export async function creditWallet({ identifier, amount, reason, adminUser }) {
  * and a completed `email_payout` row is appended to the ledger, so the
  * balance change and its audit trail either both land or neither does.
  *
- * `amount` is naira, and must be a positive number.
+ * Who pays:
+ *   `adminUser` — Sales Review, and administrators at the mail desk. Any
+ *   approved sale; referral rewards are settled with the payout.
+ *   `deskUser`  — the appointed desk account HOLDING that mail. The wallet
+ *   write carries `lastPayoutSaleId`, which is what the rules check the
+ *   credit against, so the desk can credit a seller only through a mail it
+ *   has just paid — never a wallet of its choosing. A seller who was invited
+ *   by another member is left to an administrator: their invite reward, and
+ *   the referred balance it touches, are administrator-only writes.
+ *
+ * `amount` is naira, typed by whoever approved the mail; it must be positive.
  */
-export async function payEmailSale({ sale, amount, adminUser }) {
+export async function payEmailSale({ sale, amount, adminUser, deskUser = null }) {
   const value = round2(amount);
+  const fromDesk = Boolean(deskUser);
   if (!Number.isFinite(value) || !(value > 0)) throw new Error("Enter the payout amount in naira.");
   if (!sale?.uid) throw new Error("That sale has no seller attached.");
   if (sale.status === "paid") throw new Error("This sale has already been paid.");
   if (sale.status === "rejected") throw new Error("This sale was rejected — it cannot be paid.");
+  if (fromDesk && sale.claimedBy && sale.claimedBy !== deskUser.uid) {
+    throw new Error("Another desk account is holding this mail — only they can pay it.");
+  }
 
+  const actor = fromDesk ? deskUser : adminUser;
   const saleRef = doc(db, SALES, sale.id);
-  const reviewer = adminUser?.email || adminUser?.uid || "";
+  const reviewer = actor?.email || actor?.uid || "";
 
   await runTransaction(db, async (t) => {
     const saleSnap = await t.get(saleRef);
@@ -520,15 +539,33 @@ export async function payEmailSale({ sale, amount, adminUser }) {
       throw new Error("The seller has no MailMart profile, so there is no wallet to pay into.");
     }
 
+    // A desk payout is a payout of a mail it is holding, and nothing else:
+    // the rules check the credit against `lastPayoutSaleId`, so the wallet it
+    // may touch is the seller of that sale.
+    if (fromDesk && saleData.claimedBy !== deskUser.uid) {
+      throw new Error("Another desk account is holding this mail — only they can pay it.");
+    }
+    if (fromDesk && sellerSnap.data().referredBy) {
+      throw new Error(
+        "This seller was invited by another member. An administrator credits this payout — " +
+        "the invite reward is paid out of the same transaction."
+      );
+    }
+
     const next = round2(Number(sellerSnap.data().balance || 0) + value);
     if (!Number.isFinite(next)) throw new Error("The seller's wallet balance is invalid.");
-    const applyReferralReward = await prepareEmailReferralReward(t, {
+
+    // Referral settlement is administrator-only: it credits a third wallet.
+    // A desk payout therefore never carries a reward, and refuses a seller
+    // who has one coming (checked above).
+    const applyReferralReward = fromDesk ? () => {} : await prepareEmailReferralReward(t, {
       saleId: sale.id, sellerUid: saleData.uid, sellerData: sellerSnap.data(), adminUser
     });
 
     const payoutId = "email_payout_" + sale.id;
-    const applyLifetime = await prepareLifetimeReferral(t, { uid: saleData.uid, profile: sellerSnap.data(),
-      sourceId: payoutId, type: "email_payout", amount: value, adminUser });
+    const applyLifetime = fromDesk ? () => {} : await prepareLifetimeReferral(t,
+      { uid: saleData.uid, profile: sellerSnap.data(),
+        sourceId: payoutId, type: "email_payout", amount: value, adminUser });
 
     // Marking the sale paid…
     t.update(saleRef, {
@@ -539,10 +576,16 @@ export async function payEmailSale({ sale, amount, adminUser }) {
     });
 
     // …is the same act as crediting the wallet…
-    t.update(sellerRef, {
+    const credit = {
       balance: next,
       updatedAt: serverTimestamp()
-    });
+    };
+    // A desk payout names the sale it settles on the wallet itself. That is
+    // what lets the rules tie this credit to a mail the desk account holds:
+    // the balance must equal the ledger row's `balanceAfter` for this sale,
+    // and the same sale cannot be named twice.
+    if (fromDesk) credit.lastPayoutSaleId = sale.id;
+    t.update(sellerRef, credit);
 
     // …and the ledger says so, with the balance it produced. The owner of the
     // wallet is the seller (users/{uid}.email); the mail they sold is the
