@@ -208,6 +208,29 @@ export async function messageSeller(job, text, user) {
   });
 }
 
+/**
+ * Record the number a seller gives over the phone, on a submission that
+ * carries none.
+ *
+ * The seller's own page attaches their contact details, but a mail submitted
+ * before that existed — or one whose seller never comes back to the page — is
+ * a mail the desk cannot ring. Whoever is holding it can save the number they
+ * were given, and firestore.rules only allows it while the field is still
+ * empty, so a later holder cannot quietly point the call somewhere else.
+ */
+export async function saveSellerPhone(job, phone, user) {
+  const value = String(phone ?? "").trim();
+  if (value.replace(/\D/g, "").length < 7) {
+    throw new Error("Enter the number the seller gives you.");
+  }
+
+  await updateDoc(doc(db, SALES, job.id), {
+    sellerPhone: value.slice(0, 32),
+    sellerContactBy: user?.email || user?.uid || "",
+    updatedAt: serverTimestamp()
+  });
+}
+
 /** Seller replies with the code, or "done" once they have tapped a prompt. */
 export async function submitVerification(job, value) {
   const text = String(value ?? "").trim();

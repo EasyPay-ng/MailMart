@@ -341,6 +341,19 @@ test("an appointed sub-admin can claim, work and heartbeat at the desk, but cann
   await assertFails(deskModule.messageSeller({ id: "desk-2" }, "hello", deskUser));
   await assertFails(deskModule.messageSeller({ id: "desk-3" }, "hello", deskUser));
 
+  // A submission with no contact copy: the holder may save the number the
+  // seller gives them, but only into a blank, and only for a mail they hold.
+  await assertFails(deskModule.saveSellerPhone({ id: "desk-3" }, "08031112222", deskUser));
+  await assertSucceeds(deskModule.claimMail({ id: "desk-3" }, deskUser));
+  await assertFails(deskModule.saveSellerPhone({ id: "desk-3" }, "123", deskUser));
+  await assertSucceeds(deskModule.saveSellerPhone({ id: "desk-3" }, "08031112222", deskUser));
+  assert.equal((await sdk.getDoc(sdk.doc(desk.db, "sales/desk-3"))).data().sellerContactBy, "desk@example.com");
+  await assertFails(deskModule.saveSellerPhone({ id: "desk-3" }, "08033334444", deskUser));
+  assert.equal((await sdk.getDoc(sdk.doc(desk.db, "sales/desk-3"))).data().sellerPhone, "08031112222",
+    "a number already recorded cannot be overwritten");
+  // desk-1 already carries the seller's own copy, so it stays untouched too.
+  await assertFails(deskModule.saveSellerPhone({ id: "desk-1" }, "08035556666", deskUser));
+
   // The appointment is administrator-only: a sub-admin cannot toggle the
   // flag on their own profile.
   await assertFails(sdk.updateDoc(sdk.doc(desk.db, "users/desk"), { isSubAdmin: false, updatedAt: now() }));

@@ -190,7 +190,9 @@ export function saleContact(sale = {}) {
     || (email ? email.split("@")[0] : "");
   if (!email && !phone && !name) return null;
   return {
-    name: name || "Unnamed seller",
+    /* No invented name: a mail whose only detail is a number the desk saved
+       should say nothing about the seller rather than "Unnamed seller". */
+    name,
     email,
     phone,
     tel: telHref(phone),

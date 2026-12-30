@@ -488,6 +488,22 @@ service cloud.firestore {
                          'verificationRequestedAt', 'updatedAt']);
       }
 
+      // A mail the desk cannot ring: submitted before the seller's page copied
+      // the contact details, or by a seller who never came back. Whoever holds
+      // that mail may save the number the seller gives them — filling a blank
+      // only, never overwriting a number that is already there.
+      function subAdminAddsContact() {
+        return resource.data.get('sellerPhone', '') == ''
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['sellerPhone', 'sellerContactBy', 'updatedAt'])
+          && request.resource.data.sellerPhone is string
+          && request.resource.data.sellerPhone.size() >= 7
+          && request.resource.data.sellerPhone.size() <= 32
+          && request.resource.data.sellerContactBy is string
+          && request.resource.data.sellerContactBy.size() <= 120
+          && request.resource.data.updatedAt == request.time;
+      }
+
       // Working a mail this sub-admin already holds: ask Google for a check,
       // ask the seller anything in their own words, then record whether it
       // worked. Nothing else on the mail may change.
@@ -542,7 +558,8 @@ service cloud.firestore {
         // a sub-admin claims, releases, or works a mail they are holding
         || (isSubAdmin() && (subAdminClaim()
                              || subAdminRelease()
-                             || (resource.data.claimedBy == uid() && subAdminProgress())))
+                             || (resource.data.claimedBy == uid()
+                                 && (subAdminProgress() || subAdminAddsContact()))))
         || isAdmin()
       );
 

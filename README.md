@@ -738,11 +738,25 @@ member's profile to its owner and to administrators — so the seller copies
 those three fields onto the submission they own when they use **Sell Email**
 (`sellerName`, `sellerPhone`, `sellerEmail`), and refreshes them each time they
 open that page. That is also how an older submission becomes reachable: the next
-visit fills the fields in. `js/email-queue.js#saleContact()` normalises the
-number for both links; a submission with no details says so instead of
-inventing one. The wallet balance is deliberately absent — it lives on the
-profile, and a figure copied onto a sale would be stale the moment it was
+visit fills the fields in — the refresh waits for the profile read to land
+rather than racing the sale snapshot, which is what used to leave the panel
+empty on the one visit that mattered. `js/email-queue.js#saleContact()`
+normalises the number for both links; a submission with no details says so
+instead of inventing one. The wallet balance is deliberately absent — it lives
+on the profile, and a figure copied onto a sale would be stale the moment it was
 written.
+
+Two safety nets cover the mail whose seller never comes back to the page:
+
+* **An administrator's desk view** reads the profile it is already allowed to
+  read, shows the number, and copies it onto the sale once (`backfillContact`),
+  so the appointed desk members inherit it. A sub-admin's view never asks for a
+  profile — the rules would refuse it, and the page checks the role flag first.
+* **Whoever is holding the mail** can save the number the seller gives them over
+  the phone ("Save number" under the empty panel). `saveSellerPhone()` writes
+  `sellerPhone` and `sellerContactBy`; the rules allow it *only* while the field
+  is still blank, so a later holder cannot quietly point the call at a different
+  number.
 
 The desk also shows **who did what** on a mail — "Asked by" the account that
 requested the code or prompt, "Reviewed by" whoever completed or rejected it,

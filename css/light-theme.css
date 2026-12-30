@@ -423,7 +423,7 @@ body.mm-light-theme:not(.market-body) .contact {
   color: var(--mm-ink) !important;
 }
 
-body.mm-light-theme:not(.market-body) :is(.contact .k, .contact.none) {
+body.mm-light-theme:not(.market-body) :is(.contact .k, .contact.none, .contact .cnote) {
   color: var(--mm-muted) !important;
 }
 

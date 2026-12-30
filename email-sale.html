@@ -1100,6 +1100,15 @@ function loadSellerContact(user) {
             /* The seller can still submit; the desk will ask for a number. */
             sellerContact = saleContactFields({}, user);
             return sellerContact;
+        })
+        /* The sale snapshot often arrives before this profile read finishes,
+           and those two used to race: the refresh ran with an empty contact,
+           decided there was nothing to add, and never ran again. Refreshing
+           once the details are actually in hand is what makes an older
+           submission reachable on this visit. */
+        .then((contact) => {
+            refreshSaleContact();
+            return contact;
         });
     return contactReady;
 }
