@@ -10,6 +10,7 @@ import {
   holderLabel,
   needsAction,
   phoneDigits,
+  saleContact,
   sellerContact,
   sortSales,
   telHref,
@@ -174,10 +175,34 @@ test("the admin sales page shows the seller's contact details and puts unattende
   assert.match(script, /SALE_SORTS\.map\(o=>'<option value="'\+escapeHtml\(o\.id\)/);
   assert.match(script, /sortSelect\.addEventListener\("change"/);
 
-  // The contact details must not leak to the sub-administrator desk: the rules
-  // only allow an administrator to read another member's profile.
+  // The desk reaches the seller through the copy the seller attaches to their
+  // own submission — never through users/{uid}, which the rules keep to its
+  // owner and administrators.
   const desk = await fs.readFile(path.join(root, "subadmin-desk.html"), "utf8");
-  assert.doesNotMatch(desk, /sellerContact|email-queue\.js|sc-row/, "the mail desk never renders member contact details");
+  assert.match(desk, /saleContact\(m\)/, "the desk builds the contact panel from the sale document");
+  assert.match(desk, /href="tel:\$\{esc\(contact\.tel\)\}"/, "the desk's phone number is a tel: link");
+  assert.match(desk, /href="\$\{esc\(contact\.whatsapp\)\}"/, "WhatsApp shortcut for a seller who is offline");
+  assert.match(desk, /href="mailto:\$\{esc\(contact\.email\)\}"/, "the registered email is a mailto: link");
+  assert.doesNotMatch(desk, /sellerContact\(|sc-row|collection\(db, "users"\)|doc\(db, "users"/,
+    "the mail desk never reads a member profile");
+});
+
+test("the desk's contact panel comes from the sale copy and normalises the phone", async () => {
+  const sale = saleContact({
+    sellerName: "Ada Obi", sellerPhone: "0803 000 0000", sellerEmail: "ada@example.com"
+  });
+  assert.equal(sale.name, "Ada Obi");
+  assert.equal(sale.phone, "0803 000 0000");
+  assert.equal(sale.tel, "+2348030000000", "a Nigerian number is dialable");
+  assert.equal(sale.whatsapp, "https://wa.me/2348030000000");
+  assert.equal(sale.email, "ada@example.com");
+
+  // A submission created before the contact fields existed, or by a seller
+  // with no phone, shows nothing rather than a broken link.
+  assert.equal(saleContact({ email: "sold@example.com" }), null);
+  const emailOnly = saleContact({ sellerEmail: "ada@example.com" });
+  assert.equal(emailOnly.tel, "", "no guess at a number that was never given");
+  assert.equal(emailOnly.name, "ada", "falls back to the address, not a blank panel");
 });
 
 test("deskStatus admits an appointed sub-admin and an administrator, but not a plain member", async () => {

@@ -524,6 +524,18 @@ body.mm-light-theme .seller-contact.note{ color:#536b83; background:#f5f8fc; bor
 
 .rej-note{ font-size:12px; font-weight:800; color:#ff9aa9; }
 
+/* Who reviewed this sale, and why it was rejected. The desk records both;
+   showing them here means an administrator can see a decision taken by an
+   appointed account instead of having to guess. */
+.review-note{
+    font-size:11.5px; line-height:1.7; margin:10px 0 0;
+    padding:9px 12px; border-radius:10px;
+    background:rgba(8,124,255,.07);
+    border:1px solid rgba(8,124,255,.26);
+}
+.review-note .reason{ color:#ff9aa9; }
+.review-note b{ color:#8ba3bd; font-weight:800; font-size:10.5px; letter-spacing:.5px; text-transform:uppercase; }
+
 /* empty */
 
 .empty{
@@ -1079,6 +1091,18 @@ function cardHtml(s){
         '<span class="flag quiet">'+escapeHtml(holderLabel(s))+'</span>'+
     '</div>';
 
+    const reviewNote=(s.reviewedBy||s.rejectionReason)
+        ?'<div class="review-note">'+
+            (s.reviewedBy
+                ?'<div><b>Reviewed by</b> '+escapeHtml(s.reviewedBy)+
+                 (s.reviewedAt?' · '+escapeHtml(fmtTime(s.reviewedAt)):'')+'</div>'
+                :"")+
+            (s.rejectionReason
+                ?'<div class="reason"><b>Reason</b> '+escapeHtml(s.rejectionReason)+'</div>'
+                :"")+
+         '</div>'
+        :"";
+
     return ''+
     '<div class="sale-card" data-id="'+s.id+'">'+
         '<div class="sale-head">'+
@@ -1091,6 +1115,7 @@ function cardHtml(s){
         '</div>'+
 
         flags+
+        reviewNote+
         contactHtml(s)+
 
         '<div class="sale-row">'+
@@ -1227,8 +1252,40 @@ listEl.addEventListener("click",async(e)=>{
         return;
     }
 
+    /* A rejection is information the seller and the desk both need, so it
+       carries a reason and the account that decided it. It used to write the
+       status alone, which left the reason field empty for everyone. */
     if(action==="reject"){
-        await updateDoc(doc(db,"sales",id),{ status:"rejected", updatedAt:serverTimestamp() });
+        const sale=allSales.find(s=>s.id===id);
+        if(!sale||!adminUser){
+            alert("That sale is no longer loaded — reload the page.");
+            return;
+        }
+        const entered=prompt("Why is this sale being rejected? The seller will see this.","");
+        if(entered===null) return;                 // dismissed: change nothing
+        const reason=entered.trim().slice(0,200);
+        if(!reason&&!confirm("Reject without telling the seller why?")) return;
+
+        const oldLabel=btn.textContent;
+        btn.disabled=true;
+        btn.textContent="Rejecting…";
+        try{
+            await updateDoc(doc(db,"sales",id),{
+                status:"rejected",
+                rejectionReason:reason,
+                reviewedBy:adminUser.email||adminUser.uid,
+                reviewedAt:serverTimestamp(),
+                updatedAt:serverTimestamp()
+            });
+        }catch(err){
+            console.error(err);
+            alert(firestoreErrorSummary(err,"the rejection")+"\n\nFirebase: "+(err?.message||err));
+        }finally{
+            if(btn.isConnected){
+                btn.disabled=false;
+                btn.textContent=oldLabel;
+            }
+        }
         return;
     }
 

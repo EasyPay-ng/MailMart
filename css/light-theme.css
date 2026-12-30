@@ -416,6 +416,56 @@ body.mm-light-theme:not(.market-body) .ask .sent b {
   color: var(--mm-blue) !important;
 }
 
+/* Mail desk: the seller's contact panel and the who-did-what panel. */
+body.mm-light-theme:not(.market-body) .contact {
+  background: #f5f9ff !important;
+  border-color: var(--mm-line) !important;
+  color: var(--mm-ink) !important;
+}
+
+body.mm-light-theme:not(.market-body) :is(.contact .k, .contact.none) {
+  color: var(--mm-muted) !important;
+}
+
+body.mm-light-theme:not(.market-body) .contact a {
+  color: var(--mm-blue) !important;
+}
+
+body.mm-light-theme:not(.market-body) .contact .wa {
+  color: #0f8a4d !important;
+  background: #e9f9f0 !important;
+  border-color: #bde8d1 !important;
+}
+
+body.mm-light-theme:not(.market-body) .feedback {
+  background: #eef6ff !important;
+  border-color: #cfe3fb !important;
+  color: var(--mm-ink) !important;
+}
+
+body.mm-light-theme:not(.market-body) .feedback .k {
+  color: var(--mm-muted) !important;
+}
+
+body.mm-light-theme:not(.market-body) .feedback .bad {
+  color: #b3261e !important;
+}
+
+/* Sales Review: who reviewed the sale and why it was rejected. */
+body.mm-light-theme:not(.market-body) .review-note {
+  background: #eef6ff !important;
+  border-color: #cfe3fb !important;
+  color: var(--mm-ink) !important;
+}
+
+body.mm-light-theme:not(.market-body) .review-note b {
+  color: var(--mm-muted) !important;
+}
+
+body.mm-light-theme:not(.market-body) .review-note .reason {
+  color: #b3261e !important;
+}
+
 body.mm-light-theme:not(.market-body) .lifetime-banner,
 body.mm-light-theme:not(.market-body) .balance-card,
 body.mm-light-theme:not(.market-body) .cta {

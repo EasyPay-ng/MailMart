@@ -429,6 +429,29 @@ service cloud.firestore {
                && request.resource.data.updatedAt == request.time;
       }
 
+      // The contact details the seller attaches to their own submission: the
+      // name, phone and registered address the mail desk needs to reach them.
+      // users/{uid} stays private to its owner and administrators, so these
+      // three fields are the only route the desk has to a seller who has gone
+      // quiet. Short text only, never a nested object.
+      function sellerContactShape(d) {
+        return d.get('sellerName', '') is string
+            && d.get('sellerName', '').size() <= 80
+            && d.get('sellerPhone', '') is string
+            && d.get('sellerPhone', '').size() <= 32
+            && d.get('sellerEmail', '') is string
+            && d.get('sellerEmail', '').size() <= 120;
+      }
+
+      // A seller refreshes those details on their own mail — that is how an
+      // older submission becomes reachable the next time they open the page.
+      function sellerContactRefresh() {
+        return request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['sellerName', 'sellerPhone', 'sellerEmail', 'updatedAt'])
+               && sellerContactShape(request.resource.data)
+               && request.resource.data.updatedAt == request.time;
+      }
+
       // The seller answers a verification request: the code Google sent, or
       // "done" once they have tapped a prompt.
       function sellerRepliesWithCode() {
@@ -508,11 +531,14 @@ service cloud.firestore {
         && request.resource.data.submissions.size() == 0
         && request.resource.data.claimedBy == null
         && request.resource.data.verificationStatus == 'none'
+        && sellerContactShape(request.resource.data)
         && request.resource.data.createdAt == request.time;
 
       allow update: if signedIn() && (
-        // the seller adds a follow-up, or answers a verification request
-        (resource.data.uid == uid() && (sellerAppendOnly() || sellerRepliesWithCode()))
+        // the seller adds a follow-up, answers a verification request, or
+        // refreshes the contact details the desk needs to reach them
+        (resource.data.uid == uid()
+           && (sellerAppendOnly() || sellerRepliesWithCode() || sellerContactRefresh()))
         // a sub-admin claims, releases, or works a mail they are holding
         || (isSubAdmin() && (subAdminClaim()
                              || subAdminRelease()
