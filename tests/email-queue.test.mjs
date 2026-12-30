@@ -229,8 +229,28 @@ test("the desk page and dashboard route sub-admins to the desk, and the rules to
   assert.match(dashboard, /href="subadmin-desk\.html"/, "the dashboard links appointed sub-admins to their desk");
   assert.match(dashboard, /status\.isAdmin \|\| status\.isSubAdmin/, "the desk row shows for admins and sub-admins");
 
+  /* The dashboard menu carries the desk as a proper menu button, not only the
+     quiet settings row: an appointed member should not have to know the page
+     address. It starts hidden and is revealed from the same role flags. */
+  assert.match(dashboard, /<a class="nav-item" href="subadmin-desk\.html" id="navDeskLink"[^>]*hidden/,
+    "the mail desk menu button starts hidden");
+  assert.match(dashboard, /\$\("navDeskLink"\)\.hidden = !canUseDesk/,
+    "the menu button appears for admins and appointed sub-admins");
+  assert.match(dashboard, /const canUseDesk = Boolean\(status\.isAdmin \|\| status\.isSubAdmin\)/,
+    "one role check decides both desk entry points");
+
+  /* Appointed desk accounts ask the seller for things the way the Sales
+     Review screen does — the code, the prompt, or a question of their own. */
+  const deskJs = await fs.readFile(path.join(root, "js/emaildesk.js"), "utf8");
+  assert.match(deskJs, /export async function messageSeller\(job, text, user\)/,
+    "the desk can send the seller a message");
+  assert.match(deskPage, /data-act="message"/, "the desk card offers the message box");
+  assert.match(deskPage, /messageSeller\(mail, text, me\)/, "the desk card sends through the shared module");
+
   const rules = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
   assert.match(rules, /\.data\.get\('isSubAdmin', false\) == true/, "a profile without the flag reads as not a sub-admin, not an error");
+  assert.match(rules, /'adminReply', 'adminReplyAt', 'adminReplyBy'/,
+    "a sub-admin holding a mail may write the seller-facing message");
 
   const adminJs = await fs.readFile(path.join(root, "js/admin.js"), "utf8");
   assert.match(adminJs, /getDocFromServer/, "role checks read the server copy, not a pre-promotion cache");

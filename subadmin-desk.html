@@ -59,6 +59,48 @@
     color:#fff;font-family:inherit;font-size:12.5px;font-weight:700;
 }
 
+.ask{
+    margin-top:12px;padding-top:12px;
+    border-top:1px solid rgba(255,255,255,.08);
+}
+.ask .lab{
+    font-size:10.5px;font-weight:800;letter-spacing:.7px;
+    text-transform:uppercase;color:#8ba3bd;margin-bottom:8px;
+}
+.ask .row{display:flex;gap:8px;flex-wrap:wrap}
+.ask .in{
+    flex:1;min-width:180px;height:38px;padding:0 12px;border-radius:10px;
+    border:1px solid rgba(255,255,255,.14);
+    background:rgba(255,255,255,.05);
+    color:#fff;font-family:inherit;font-size:12.5px;font-weight:600;
+}
+.ask .in::placeholder{color:#7f95ad}
+.ask .sent{
+    margin-top:9px;padding:9px 11px;border-radius:10px;font-size:12px;line-height:1.6;
+    background:rgba(8,124,255,.10);border:1px solid rgba(8,124,255,.30);
+    word-break:break-word;
+}
+.ask .sent b{display:block;font-size:10.5px;letter-spacing:.5px;text-transform:uppercase;color:#39c9ff;margin-bottom:3px}
+
+.notes{margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08)}
+.notes .lab{
+    font-size:10.5px;font-weight:800;letter-spacing:.7px;
+    text-transform:uppercase;color:#8ba3bd;margin-bottom:8px;
+}
+.notes .note{
+    display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;
+    font-size:12px;line-height:1.6;padding:6px 0;
+    border-bottom:1px solid rgba(255,255,255,.05);
+}
+.notes .note:last-child{border-bottom:0}
+.notes .badge{
+    font-size:9.5px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;
+    padding:2px 7px;border-radius:7px;flex-shrink:0;
+    background:rgba(0,213,255,.12);border:1px solid rgba(0,213,255,.3);color:#39c9ff;
+}
+.notes .txt{flex:1;min-width:140px;word-break:break-word}
+.notes .at{font-size:10.5px;color:#8ba3bd}
+
 .who{
     display:flex;align-items:center;gap:10px;padding:9px 0;
     border-bottom:1px solid rgba(255,255,255,.07);font-size:12.5px;
@@ -148,7 +190,7 @@
     <div class="panel" id="panel-work">
         <div class="card">
             <h3>Mails you are holding</h3>
-            <p class="hint">Log the account in on your phone, trigger Google's check, then ask the seller for the code — or for a prompt, ask them to approve it and type <b>done</b>.</p>
+            <p class="hint">Log the account in on your phone, trigger Google's check, then ask the seller for the code — or for a prompt, ask them to approve it and type <b>done</b>. You can also send the seller a message of your own when you need to ask for something else.</p>
             <div id="workList"></div>
         </div>
     </div>
@@ -177,6 +219,7 @@ import {
     claimMail,
     releaseMail,
     requestVerification,
+    messageSeller,
     completeMail,
     heartbeat,
     isOnline,
@@ -198,6 +241,8 @@ let held = [];
 let presence = [];
 let seenQueueIds = null;   // null until the first snapshot arrives
 let revealed = new Set();
+let seenNotes = new Map();   // mail id -> how many seller notes already seen
+let drafts = new Map();      // mail id -> message half-typed in the desk box
 
 /* ------------------------------------------------------------------ */
 /* guard — administrators may sit at the desk too                      */
@@ -252,6 +297,7 @@ function start(user) {
 
     watchMyClaims((rows) => {
         held = rows;
+        noticeSellerNotes(rows);
         renderWork();
     }, (err) => {
         console.error("claims:", err);
@@ -322,7 +368,43 @@ function queueCard(m) {
 /* ------------------------------------------------------------------ */
 /* my work                                                             */
 /* ------------------------------------------------------------------ */
+
+/**
+ * A seller answering a desk question writes a follow-up note on their sale.
+ * That is the reply to "is the recovery phone still yours?" as much as the
+ * code box is the reply to "ask for a code", so say so out loud instead of
+ * waiting for someone to re-read the card. The first snapshot only records
+ * what was already there.
+ */
+function noticeSellerNotes(rows) {
+    let fresh = 0;
+    rows.forEach((m) => {
+        const count = (m.submissions || []).length;
+        const before = seenNotes.get(m.id);
+        if (before !== undefined && count > before) fresh += count - before;
+        seenNotes.set(m.id, count);
+    });
+
+    /* forget mails no longer held, so re-claiming one does not look new */
+    const ids = new Set(rows.map((m) => m.id));
+    [...seenNotes.keys()].forEach((id) => {
+        if (!ids.has(id)) seenNotes.delete(id);
+    });
+
+    if (!fresh) return;
+    showAlert(`${fresh} seller note${fresh > 1 ? "s" : ""} just arrived on your mail.`);
+    chime();
+}
+
 function renderWork() {
+    /* A live snapshot from the seller must not wipe a question the desk is in
+       the middle of typing, so what is in the boxes survives a re-render. */
+    $("workList").querySelectorAll("input.in").forEach((input) => {
+        const id = input.id.replace(/^msg-/, "");
+        if (input.value) drafts.set(id, input.value);
+        else drafts.delete(id);
+    });
+
     $("workCount").textContent = String(held.length);
     $("statHeld").textContent = String(held.length);
 
@@ -334,6 +416,11 @@ function renderWork() {
     }
 
     $("workList").innerHTML = held.map(workCard).join("");
+
+    held.forEach((m) => {
+        const input = $(`msg-${m.id}`);
+        if (input && drafts.has(m.id)) input.value = drafts.get(m.id);
+    });
 }
 
 function workCard(m) {
@@ -379,6 +466,53 @@ function workCard(m) {
             </div>`;
     }
 
+    /* What the seller has already told us. A free-form message from the desk
+       ("is the recovery phone still yours?") is answered in the seller's
+       follow-up box, which lands here — without this the question would look
+       unanswered. Newest last, so the most recent reply is nearest the box. */
+    const notes = (m.submissions || []).slice(-5);
+    const notesHtml = notes.length
+        ? `
+            <div class="notes">
+                <div class="lab">Seller's notes</div>
+                ${notes.map((n) => `
+                    <div class="note">
+                        <span class="badge">${esc(n.category || "Note")}</span>
+                        <span class="txt">${esc(n.text || "")}</span>
+                        ${n.time ? `<span class="at">${esc(n.time)}</span>` : ""}
+                    </div>`).join("")}
+            </div>`
+        : "";
+
+    /* Anything the desk wants to say in its own words. The code and prompt
+       buttons cover the usual two questions; this covers the rest, exactly
+       like the administrator's "Send to seller" box on Sales Review. A mail
+       can be handed on, so say who sent the last message rather than claiming
+       it as your own. */
+    const sender = m.adminReplyBy || "";
+    const sentByMe = !sender || (me && (sender === me.email || sender === me.uid));
+    const lastSent = m.adminReply
+        ? `<div class="sent"><b>${sentByMe ? "You last sent" : `${esc(sender)} sent`}${
+              m.adminReplyAt ? ` · ${esc(formatDate(m.adminReplyAt))}` : ""
+          }</b>${esc(m.adminReply)}</div>`
+        : "";
+
+    const ask = m.status === "pending"
+        ? `
+            <div class="ask">
+                <div class="lab">Ask the seller for something</div>
+                <div class="row">
+                    <input class="in" type="text" id="msg-${esc(m.id)}" maxlength="200"
+                           autocomplete="off" placeholder="Ask for a code, a prompt, or anything else">
+                    <button class="btn small good" data-act="message" data-id="${esc(m.id)}">Send to seller</button>
+                </div>
+                <div class="sub" style="margin-top:8px">It appears live on the seller's Sell Email page.</div>
+                ${lastSent}
+            </div>`
+        : lastSent
+            ? `<div class="ask">${lastSent}</div>`
+            : "";
+
     return `
         <div class="mail held">
             <div class="top">
@@ -401,6 +535,9 @@ function workCard(m) {
             </div>
 
             ${stage}
+
+            ${ask}
+            ${notesHtml}
 
             <div class="acts" style="margin-top:14px">
                 <button class="btn small ghost" data-act="release" data-id="${esc(m.id)}">Hand back to queue</button>
@@ -484,6 +621,28 @@ $("workList").addEventListener("click", async (e) => {
             await requestVerification(mail, act === "ask-prompt" ? "prompt" : "code", me);
             return;
         }
+        if (act === "message") {
+            const input = $(`msg-${mail.id}`);
+            const text = input ? input.value.trim() : "";
+            if (!text) {
+                input?.focus();
+                return;
+            }
+            const label = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = "Sending…";
+            try {
+                await messageSeller(mail, text, me);
+                drafts.delete(mail.id);
+                if (input) input.value = "";
+            } finally {
+                if (btn.isConnected) {
+                    btn.disabled = false;
+                    btn.textContent = label;
+                }
+            }
+            return;
+        }
         if (act === "approve") {
             const input = $(`pay-${mail.id}`);
             const payout = Number(input ? input.value : 0) || 0;
@@ -501,6 +660,17 @@ $("workList").addEventListener("click", async (e) => {
         console.error(err);
         alert(err.message || "Could not update that mail.");
     }
+});
+
+/* Enter sends the message, so nobody has to reach for the button. */
+$("workList").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const input = e.target.closest("input.in");
+    if (!input) return;
+    e.preventDefault();
+    input.parentElement
+        .querySelector('button[data-act="message"]')
+        ?.click();
 });
 
 /* ------------------------------------------------------------------ */

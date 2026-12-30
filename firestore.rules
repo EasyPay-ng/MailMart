@@ -466,17 +466,28 @@ service cloud.firestore {
       }
 
       // Working a mail this sub-admin already holds: ask Google for a check,
-      // then record whether it worked. Nothing else on the mail may change.
+      // ask the seller anything in their own words, then record whether it
+      // worked. Nothing else on the mail may change.
       function subAdminProgress() {
         return request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['verificationType', 'verificationStatus',
                            'verificationRequestedAt', 'verificationRequestedBy',
                            'verificationValue', 'status', 'payout',
-                           'rejectionReason', 'reviewedBy', 'reviewedAt', 'updatedAt'])
+                           'rejectionReason', 'reviewedBy', 'reviewedAt',
+                           'adminReply', 'adminReplyAt', 'adminReplyBy',
+                           'updatedAt'])
                && (request.resource.data.status == resource.data.status
                    || ['approved', 'rejected'].hasAny([request.resource.data.status]))
                && (request.resource.data.verificationType == resource.data.verificationType
-                   || ['code', 'prompt'].hasAny([request.resource.data.verificationType]));
+                   || ['code', 'prompt'].hasAny([request.resource.data.verificationType]))
+               // The desk's own question to the seller rides on the same
+               // field Sales Review writes, so keep it bounded text. Only a
+               // message being written is checked — an older, longer one on
+               // the document never blocks recording the outcome.
+               && (!request.resource.data.diff(resource.data).affectedKeys()
+                     .hasAny(['adminReply'])
+                   || (request.resource.data.adminReply is string
+                       && request.resource.data.adminReply.size() <= 200));
       }
 
       // A seller sees their own submission; the desk sees the whole queue.

@@ -713,6 +713,23 @@ Administrators promote sub-admins under **Desk Team**: find a registered user
 by email and add them. Nobody can make themselves a sub-admin by signing up;
 only an administrator sets that flag.
 
+An appointed account does not have to know the desk's address. Once the
+appointment is read from `users/{uid}.isSubAdmin`, **Mail Desk** appears in the
+dashboard's menu (and in Settings as *Open mail desk*); administrators see the
+same entry. Everyone else's dashboard looks exactly as before. The menu entry is
+a shortcut, not the lock: `subadmin-desk.html` re-checks the flags against the
+server and `firestore.rules` enforces them, so hiding the button protects
+nothing that the rules do not already protect.
+
+Someone on the desk asks the seller for things the way the Sales Review screen
+does — **Ask for a code**, **Ask for a prompt**, or a message typed into
+**Ask the seller for something** when the question is neither ("is the recovery
+phone still yours?"). All three land on the seller's live Sell Email page; the
+seller answers the free-form one in the follow-up box, and the reply appears
+both in the card's seller notes and as a banner/chime on the desk. Only the
+person holding the mail can send to that seller — the rules check `claimedBy`
+before allowing the write.
+
 New mails reach everyone with the desk open. The queue updates live, a banner
 appears, the browser shows a notification once permission is granted, and a
 short chime plays. A presence heartbeat records who has had the desk open in
@@ -1020,7 +1037,7 @@ Google button on the register page no longer rewrites an existing profile
 | `js/marketplace.js` | KYC, listings, orders, pricing |
 | `css/app.css` | Shared component foundation |
 | `css/light-theme.css` | Marketplace-inspired light palette across 20 non-storefront pages |
-| `subadmin-desk.html` | The mail desk: claim, verify, complete |
+| `subadmin-desk.html` | The mail desk: claim, verify, ask the seller, complete |
 | `admin-team.html` | Promote sub-admins, see who handled what |
 | `admin-users.html` | Every user's profile, registration details and transactions (read-only) |
 | `js/user-directory.js` | User search/sort and ledger totals behind `admin-users.html` |

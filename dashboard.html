@@ -1425,6 +1425,14 @@ body::before{
                 Buy Emails
             </a>
 
+            <!-- Appointed desk accounts only: revealed once the role flags say
+                 isAdmin or isSubAdmin. Every account sees the dashboard, but
+                 only an appointment opens the mail desk. -->
+            <a class="nav-item" href="subadmin-desk.html" id="navDeskLink" data-page="Mail Desk" hidden>
+                <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z"/></svg>
+                Mail Desk
+            </a>
+
             <span class="nav-label">Account</span>
 
             <a class="nav-item" href="#profile" data-page="Profile">
@@ -1885,18 +1893,34 @@ onAuthStateChanged(auth,(user)=>{
     /* The bell in the top bar is the notification centre. Administrator
        status decides whether the feed also includes platform-wide events. */
     adminStatus(user)
-        .then((status)=>{
-            mountNotificationBell(user,{isAdmin:status.isAdmin,trigger:$("activityBtn")});
-            $("pushAlertsAdminLink").hidden = !status.isAdmin;
-            /* Appointed sub-admins land here too — link them to their desk
-               instead of leaving them to guess/type the address. */
-            $("setDeskRow").hidden = !(status.isAdmin || status.isSubAdmin);
-        })
+        .then((status)=>applyDeskAccess(user,status))
         .catch(()=>mountNotificationBell(user,{isAdmin:false,trigger:$("activityBtn")}));
 
     mountPushAlerts(user, $("pushAlerts"));
 
 });
+
+/* ------------------------------------------------------------------
+   Desk access.
+   The bell mounts for everyone; the mail-desk menu entry (and the
+   settings row) appear only for an appointed desk account — an
+   administrator, or a member an administrator added on Desk Team.
+   This only points an appointed member at the page: subadmin-desk.html
+   and firestore.rules re-check the same flags, so hiding the link is a
+   convenience, not the lock.
+------------------------------------------------------------------ */
+function applyDeskAccess(user,status){
+    const canUseDesk = Boolean(status.isAdmin || status.isSubAdmin);
+
+    mountNotificationBell(user,{isAdmin:status.isAdmin,trigger:$("activityBtn")});
+    $("pushAlertsAdminLink").hidden = !status.isAdmin;
+
+    /* Both entry points move together: the menu button is what an
+       appointed member actually looks for, and the settings row stays as
+       the quieter second route. */
+    $("navDeskLink").hidden = !canUseDesk;
+    $("setDeskRow").hidden = !canUseDesk;
+}
 
 /* ------------------------------------------------------------------
    Live account details.

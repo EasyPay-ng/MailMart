@@ -1149,7 +1149,8 @@ function renderAdminReply(data){
         date=rawTime&&typeof rawTime.toDate==="function"?rawTime.toDate():rawTime?new Date(rawTime):null;
     }catch{}
     document.getElementById("adminReplyAt").textContent=
-        date&&Number.isFinite(date.getTime())?"Sent "+date.toLocaleString():"Sent by the MailMart team";
+        (date&&Number.isFinite(date.getTime())?"Sent "+date.toLocaleString():"Sent by the MailMart team")+
+        " — answer it in the box below";
 }
 
 /* The admin may request a one-time code or send a short reply to the seller.

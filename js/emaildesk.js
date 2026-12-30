@@ -183,6 +183,31 @@ export async function requestVerification(job, type, user) {
   });
 }
 
+/**
+ * Ask the seller something in your own words.
+ *
+ * The desk asked only for a code or a prompt; the Sales Review screen has
+ * always been able to send a free-form note ("open the app and approve the
+ * prompt", "is the recovery phone still yours?"). Appointed desk accounts
+ * ask the same way, so a question that is neither a code nor a prompt does
+ * not need an administrator in the middle. It lands on the same live
+ * `adminReply` field the seller's Sell Email page already renders.
+ *
+ * Only the person holding the mail can write it (firestore.rules checks
+ * claimedBy), so this cannot be used to message a stranger's sale.
+ */
+export async function messageSeller(job, text, user) {
+  const message = String(text ?? "").trim();
+  if (!message) throw new Error("Type the message you want the seller to see.");
+
+  await updateDoc(doc(db, SALES, job.id), {
+    adminReply: message.slice(0, 200),
+    adminReplyAt: serverTimestamp(),
+    adminReplyBy: user?.email || user?.uid || "",
+    updatedAt: serverTimestamp()
+  });
+}
+
 /** Seller replies with the code, or "done" once they have tapped a prompt. */
 export async function submitVerification(job, value) {
   const text = String(value ?? "").trim();
