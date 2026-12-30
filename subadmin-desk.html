@@ -265,7 +265,7 @@ import {
     firestoreErrorHtml, firestoreErrorSummary
 } from "./js/firebase.js";
 import { deskStatus, showAccessCheckFailure } from "./js/admin.js";
-import { formatDate } from "./js/wallet.js";
+import { formatDate, formatNaira, payEmailSale } from "./js/wallet.js";
 import { saleContact, sellerContact } from "./js/email-queue.js";
 import {
     watchQueue,
@@ -541,7 +541,9 @@ function ensureProfileContact(mail) {
     getDoc(doc(db, "users", uid))
         .then((snap) => {
             profileContacts.set(uid, snap.exists()
-                ? sellerContact({ ...snap.data(), uid })
+                // `referredBy` rides along: an invited seller's payout also
+                // pays their inviter, and only an administrator may do that.
+                ? { ...sellerContact({ ...snap.data(), uid }), referredBy: snap.data().referredBy || "" }
                 : null);
         })
         .catch((err) => {
@@ -607,16 +609,65 @@ function workCard(m) {
                 <div class="val">${esc(m.verificationValue || "—")}</div>
                 <div class="at">Sent ${esc(formatDate(m.verificationSubmittedAt))}</div>
             </div>
-            <div class="acts">
-                <input class="payin" type="number" id="pay-${esc(m.id)}" min="0" step="1" placeholder="Payout ₦">
-                <button class="btn small good" data-act="approve" data-id="${esc(m.id)}">Worked — approve</button>
-                <button class="btn small bad" data-act="reject" data-id="${esc(m.id)}">Did not work</button>
-            </div>
-            <div class="sub" style="margin-top:8px">The payout is paid into the seller's wallet by an administrator, from the sales screen.</div>`;
+            <div class="sub" style="margin-top:8px">Record the outcome below. A code is a good sign, not a requirement — approve the mail whenever you are satisfied it works.</div>`;
     } else {
         stage = `
             <div class="notice ${vStatus === "verified" ? "good" : "bad"}" style="margin:12px 0 0">
                 ${esc(VERIFY_STATUS[vStatus] || vStatus)}
+            </div>`;
+    }
+
+    /* The outcome, on every mail the desk is holding — not only the ones
+       where the seller came back with a code. Whoever approves types the
+       payout, and the same desk then credits it: wallet, ledger row and
+       "paid" are one transaction, never three separate edits.
+
+       A seller who was invited by another member is the one exception. Their
+       payout also pays the inviter, which is an administrator's write, so the
+       desk shows why instead of offering a button that would be refused. */
+    const approvedPayout = Number(m.payout || 0);
+    // Read the seller's profile even when the mail already carries a number:
+    // the referral flag is what decides whether this desk may credit at all.
+    if (m.uid) ensureProfileContact(m);
+    const sellerProfile = profileContacts.get(m.uid);
+    const sellerInvited = Boolean(sellerProfile && sellerProfile.referredBy);
+    const canCredit = viewerIsAdmin || !sellerInvited;
+
+    let outcome = "";
+    if (m.status === "pending") {
+        outcome = `
+            <div class="ask">
+                <div class="lab">Finish this mail</div>
+                <div class="row">
+                    <input class="payin" type="number" id="pay-${esc(m.id)}" min="0" step="1"
+                           inputmode="decimal" placeholder="Payout ₦">
+                    <button class="btn small good" data-act="approve" data-id="${esc(m.id)}">Worked — approve</button>
+                    <button class="btn small bad" data-act="reject" data-id="${esc(m.id)}">Did not work</button>
+                </div>
+                <div class="sub" style="margin-top:8px">Type what this mail is worth. Approving approves it; you credit the seller next.</div>
+            </div>`;
+    } else if (m.status === "approved") {
+        outcome = `
+            <div class="ask">
+                <div class="lab">Approved at ${esc(formatNaira(approvedPayout))} — credit the seller</div>
+                <div class="row">
+                    <input class="payin" type="number" id="pay-${esc(m.id)}" min="0" step="1"
+                           inputmode="decimal" value="${esc(approvedPayout || "")}" placeholder="Payout ₦">
+                    <button class="btn small good" data-act="credit" data-id="${esc(m.id)}"
+                            ${canCredit ? "" : "disabled"}>Credit seller wallet</button>
+                </div>
+                <div class="sub" style="margin-top:8px">${
+                    canCredit
+                        ? "One tap pays the amount above into the seller's wallet, marks the mail paid and writes the ledger row."
+                        : "This seller was invited by another member, so an administrator credits this payout — the invite reward is paid out of the same transaction."
+                }</div>
+            </div>`;
+    } else if (m.status === "paid") {
+        outcome = `
+            <div class="notice good" style="margin:12px 0 0">
+                Paid ${esc(formatNaira(approvedPayout))} into the seller's wallet${
+                    m.paidAt ? ` · ${esc(formatDate(m.paidAt))}` : ""
+                }.
             </div>`;
     }
 
@@ -758,6 +809,8 @@ function workCard(m) {
 
             ${stage}
 
+            ${outcome}
+
             ${feedbackHtml}
 
             ${ask}
@@ -889,6 +942,37 @@ $("workList").addEventListener("click", async (e) => {
             const payout = Number(input ? input.value : 0) || 0;
             if (payout <= 0 && !confirm("Approve with no payout amount set?")) return;
             await completeMail(mail, { approved: true, payout }, me);
+            return;
+        }
+        if (act === "credit") {
+            /* The desk pays the mail it is holding. An administrator at the
+               desk uses the administrator path, which settles the seller's
+               referral reward with the payout; an appointed desk account uses
+               the desk path, which names the sale on the wallet so the rules
+               can tie the credit to this mail. */
+            const input = $(`pay-${mail.id}`);
+            const amount = Number(input ? input.value : mail.payout) || 0;
+            if (amount <= 0) {
+                alert("Enter the payout amount in naira.");
+                input?.focus();
+                return;
+            }
+            const label = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = "Crediting…";
+            try {
+                await payEmailSale({
+                    sale: mail,
+                    amount,
+                    adminUser: viewerIsAdmin ? me : null,
+                    deskUser: viewerIsAdmin ? null : me
+                });
+            } finally {
+                if (btn.isConnected) {
+                    btn.disabled = false;
+                    btn.textContent = label;
+                }
+            }
             return;
         }
         if (act === "reject") {

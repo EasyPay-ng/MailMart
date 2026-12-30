@@ -498,3 +498,46 @@ test("every read rule that inspects stored data answers a missing document", asy
   }
   assert.deepEqual(unprotected, [], "read rules that would answer permission-denied for a missing document");
 });
+
+test("the mail desk approves and credits the seller it is holding, on evidence the rules can check", async () => {
+  const page = await fs.readFile(path.join(root, "subadmin-desk.html"), "utf8");
+  const wallet = await fs.readFile(path.join(root, "js/wallet.js"), "utf8");
+  const rules = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
+
+  // The card offers the whole outcome on every mail the desk holds — approve,
+  // type the payout, then credit — not only after the seller answers with a
+  // code, and no longer defers the money to somebody else's screen.
+  assert.match(page, /import \{ formatDate, formatNaira, payEmailSale \} from "\.\/js\/wallet\.js"/);
+  assert.match(page, /data-act="approve"/);
+  assert.match(page, /data-act="credit"/);
+  assert.match(page, /Credit seller wallet/);
+  assert.match(page, /await payEmailSale\(\{[\s\S]{0,200}deskUser: viewerIsAdmin \? null : me/);
+  assert.doesNotMatch(page, /paid into the seller's wallet by an administrator, from the sales screen/);
+  // An invited seller's payout also pays the inviter, so the desk says why
+  // instead of offering a button the rules would refuse.
+  assert.match(page, /sellerProfile\.referredBy/);
+  assert.match(page, /an administrator credits this payout/);
+
+  // The desk path names the sale on the wallet and settles no rewards; the
+  // administrator path is untouched and still settles them.
+  assert.match(wallet, /export async function payEmailSale\(\{ sale, amount, adminUser, deskUser = null \}\)/);
+  assert.match(wallet, /if \(fromDesk\) credit\.lastPayoutSaleId = sale\.id;/);
+  assert.match(wallet, /const applyReferralReward = fromDesk \? \(\) => \{\} : await prepareEmailReferralReward/);
+  assert.match(wallet, /const applyLifetime = fromDesk \? \(\) => \{\} : await prepareLifetimeReferral/);
+
+  // Every write a desk payout makes is tied to the mail it is holding: the
+  // sale step needs the ledger row and the amount, the ledger row needs the
+  // sale, the wallet and the balance it produced, and the wallet needs a sale
+  // it has not credited before.
+  assert.match(rules, /function subAdminPayout\(\)/);
+  assert.match(rules, /function deskPayoutEntry\(\)/);
+  assert.match(rules, /function deskPayoutCredit\(\)/);
+  assert.match(rules, /allow create: if signedIn\(\) && deskPayoutEntry\(\);/);
+  assert.match(rules, /\|\| \(isSubAdmin\(\) && deskPayoutCredit\(\)\)/);
+  assert.match(rules, /resource\.data\.get\('lastPayoutSaleId', ''\) != saleId/);
+  assert.match(rules, /seller\.get\('referredBy', null\) == null/);
+  assert.match(rules, /sameMoney\(credited\.get\('balance', -1\), d\.balanceAfter\)/,
+    "the wallet write must land on the balance the ledger row produced");
+  // A paid mail is finished business: the desk cannot reopen it.
+  assert.match(rules, /resource\.data\.status != 'paid'\)\)/);
+});
