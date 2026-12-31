@@ -533,11 +533,48 @@ test("the mail desk approves and credits the seller it is holding, on evidence t
   assert.match(rules, /function deskPayoutEntry\(\)/);
   assert.match(rules, /function deskPayoutCredit\(\)/);
   assert.match(rules, /allow create: if signedIn\(\) && deskPayoutEntry\(\);/);
-  assert.match(rules, /\|\| \(isSubAdmin\(\) && deskPayoutCredit\(\)\)/);
+  assert.match(rules, /allow update: if isSubAdmin\(\) && deskPayoutCredit\(\);/);
   assert.match(rules, /resource\.data\.get\('lastPayoutSaleId', ''\) != saleId/);
-  assert.match(rules, /seller\.get\('referredBy', null\) == null/);
-  assert.match(rules, /sameMoney\(credited\.get\('balance', -1\), d\.balanceAfter\)/,
+  assert.match(rules, /get\(sellerPath\)\.data\.get\('referredBy', null\) == null/);
+  assert.match(rules, /sameMoney\(d\.balance, getAfter\(rowPath\)\.data\.get\('balanceAfter', -1\)\)/,
     "the wallet write must land on the balance the ledger row produced");
   // A paid mail is finished business: the desk cannot reopen it.
   assert.match(rules, /resource\.data\.status != 'paid'\)\)/);
+});
+
+test("no rules clause lets a document that is not there decide somebody else's write", async () => {
+  const rules = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
+
+  /* Every `allow` argument is resolved as a whole. A get()/getAfter() inside
+     it that finds no document raises an error, and an error is a denial — so a
+     clause that reads a payout row would otherwise decide whether a message to
+     a seller, a saved number, an approval, an administrator's credit or a
+     seller's own profile edit is allowed. This is the bug that shipped in the
+     desk release: the payout read sat in the same OR chain as the writes made
+     on every mail, and every one of them started answering "missing or
+     insufficient permissions". */
+  const statements = [...rules.matchAll(/allow [a-z, ]+: if [\s\S]*?;\n/g)].map((m) => m[0]);
+  assert.ok(statements.length > 20, "the rules could be read as statements");
+  assert.ok(statements.some((statement) => /deskPayoutEntry\(\)/.test(statement)));
+
+  for (const statement of statements) {
+    if (!/getAfter\(rowPath\)|deskPayoutEntry\(\)|subAdminPayout\(\)/.test(statement)) continue;
+    const kind = statement.split(":")[0].trim();
+    assert.doesNotMatch(statement, /subAdminProgress\(\)|subAdminAddsContact\(\)/,
+      `${kind}: a payout read must not share a statement with the writes made on every mail`);
+    assert.doesNotMatch(statement, /ownProfileEdit\(\)|listingFeeBalanceChange\(\)/,
+      `${kind}: a payout read must not share a statement with a seller's own profile write`);
+    assert.doesNotMatch(statement, /adminSettlement\(\)|adminLedgerEntry\(\)|adminRewardEntry\(\)/,
+      `${kind}: a payout read must not share a statement with an administrator's write`);
+  }
+
+  // Dynamic path segments go through $(...). A parenthesised expression is not
+  // interpolation — it is a literal document id that nothing ever writes, so
+  // the rule silently checks a document that cannot exist.
+  assert.doesNotMatch(rules, /documents\/[a-zA-Z]+\/\(/);
+  assert.match(rules, /existsAfter\(rowPath\)/, "a payout row is asked for before it is read");
+
+  // The desk's own ledger row is the last kind considered, so a payout that is
+  // not happening cannot stand in the way of an administrator's row.
+  assert.ok(rules.indexOf("&& deskPayoutEntry();") > rules.indexOf("&& sellerListingFeeDebit();"));
 });

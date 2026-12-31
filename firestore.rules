@@ -168,27 +168,36 @@ service cloud.firestore {
           && sameMoney(d.balance, resource.data.balance - tx.amount);
       }
 
-      // A desk account crediting the seller of a mail it just paid. The
-      // wallet write may only name a sale whose ledger row — written in the
-      // same transaction — results in exactly this balance, and only once:
-      // a sale that already credited this wallet is refused. One paid mail
-      // therefore credits one wallet once, and no balance can be reached
-      // that a real payout did not produce.
+      // A desk account crediting the seller of the mail it just paid.
+      //
+      // The wallet write names its payout row (`lastPayoutSaleId`), and that
+      // row can only exist because deskPayoutEntry() granted it: a mail this
+      // account holds, marked paid, for a seller nobody invited. Here the
+      // rules check that the balance lands exactly where that row says, that
+      // the row belongs to this seller and to this caller, and that the same
+      // sale cannot credit the wallet twice.
+      //
+      // Nothing here reads a document that might not exist without asking
+      // existsAfter() first. A rules expression that errors is a denial, and
+      // this check sits under every wallet write in the app: an ordinary
+      // profile edit or a listing fee must never be refused because a payout
+      // was not the write being made.
       function deskPayoutCredit() {
         let d = request.resource.data;
         let saleId = d.get('lastPayoutSaleId', '');
-        let sale = getAfter(/databases/$(database)/documents/sales/$(saleId)).data;
-        let row = getAfter(/databases/$(database)/documents/transactions/('email_payout_' + saleId)).data;
-        return isSubAdmin()
-          && d.diff(resource.data).affectedKeys().hasOnly(['balance', 'lastPayoutSaleId', 'updatedAt'])
+        let payoutId = 'email_payout_' + saleId;
+        let rowPath = /databases/$(database)/documents/transactions/$(payoutId);
+        return d.diff(resource.data).affectedKeys().hasOnly(['balance', 'lastPayoutSaleId', 'updatedAt'])
           && d.updatedAt == request.time
           && saleId is string && saleId.size() > 0
+          && existsAfter(rowPath)
+          && getAfter(rowPath).data.get('type', '') == 'email_payout'
+          && getAfter(rowPath).data.get('saleId', '') == saleId
+          && getAfter(rowPath).data.get('uid', '') == userId
+          && getAfter(rowPath).data.get('reviewedBy', '') == adminActor()
           && resource.data.get('lastPayoutSaleId', '') != saleId
-          && sale.claimedBy == uid() && sale.uid == userId && sale.status == 'paid'
-          && row.type == 'email_payout' && row.uid == userId && row.saleId == saleId
-          && row.reviewedBy == adminActor()
-          && sameMoney(d.balance, row.balanceAfter)
-          && sameMoney(d.balance, resource.data.get('balance', 0) + row.amount);
+          && sameMoney(d.balance, getAfter(rowPath).data.get('balanceAfter', -1))
+          && sameMoney(d.balance, resource.data.get('balance', 0) + getAfter(rowPath).data.get('amount', 0));
       }
 
       // A desk account needs the registration details of the person whose
@@ -229,25 +238,32 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && request.resource.data.photoURL.size() < 800000;
 
-      // Owners may tidy their own profile; administrators may edit anyone.
-      // Neither can mint an administrator who is not on the list above: an
-      // administrator can leave isAdmin as it was, or set it to exactly what
-      // the email list says, and nothing else.
-      allow update: if signedIn() && (
-        (userId == uid() && (ownProfileEdit() || listingFeeBalanceChange()))
-        || (isAdmin()
-            // Use safe defaults for older profiles that predate these fields.
-            // Admin wallet credits must not fail just because a legacy user
-            // document has no explicit uid/isAdmin/referral metadata; fields
-            // that do exist still cannot be changed by this branch.
-            && request.resource.data.get('uid', userId) == resource.data.get('uid', userId)
-            && request.resource.data.get('referredBy', null) == resource.data.get('referredBy', null)
-            && request.resource.data.get('referralCode', null) == resource.data.get('referralCode', null)
-            && (request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false)
-                || request.resource.data.get('isAdmin', false) == emailIsAdmin(resource.data.get('email', null))))
-        // a desk account credits the seller whose mail it just paid
-        || (isSubAdmin() && deskPayoutCredit())
-      );
+      // Owners may tidy their own profile; administrators may edit anyone;
+      // a desk account credits the seller whose mail it just paid. Neither of
+      // the latter can mint an administrator who is not on the list above.
+      //
+      // One statement per kind of write, and the rules engine stops at the
+      // first that grants. Everything in a single argument is resolved
+      // together, so putting the desk payout in the same expression would make
+      // its own get()/getAfter() decide whether an ordinary profile edit or an
+      // administrator's credit is allowed — and a read of a payout that is not
+      // happening errors, which is a denial.
+      allow update: if signedIn() && userId == uid()
+        && (ownProfileEdit() || listingFeeBalanceChange());
+
+      // Use safe defaults for older profiles that predate these fields.
+      // Admin wallet credits must not fail just because a legacy user
+      // document has no explicit uid/isAdmin/referral metadata; fields
+      // that do exist still cannot be changed by this branch.
+      allow update: if isAdmin()
+        && request.resource.data.get('uid', userId) == resource.data.get('uid', userId)
+        && request.resource.data.get('referredBy', null) == resource.data.get('referredBy', null)
+        && request.resource.data.get('referralCode', null) == resource.data.get('referralCode', null)
+        && (request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false)
+            || request.resource.data.get('isAdmin', false) == emailIsAdmin(resource.data.get('email', null)));
+
+      // a desk account credits the seller whose mail it just paid
+      allow update: if isSubAdmin() && deskPayoutCredit();
 
       allow delete: if false;
     }
@@ -569,9 +585,12 @@ service cloud.firestore {
       // lands in the same transaction has to agree with it on the owner and
       // the amount — the sale, the wallet credit and the audit row are one
       // statement, never two.
-      function subAdminPayout() {
-        let payoutId = 'email_payout_' + saleId;
-        let row = getAfter(/databases/$(database)/documents/transactions/$(payoutId)).data;
+      //
+      // Split in two on purpose: the shape of the write is decided without
+      // reading anything, so the row is only looked up when this really is a
+      // payout. Every other desk write to a mail — a message to the seller, a
+      // saved number, an approval — must not depend on a payout row existing.
+      function subAdminPayoutShape() {
         return resource.data.claimedBy == uid()
           && resource.data.status == 'approved'
           && request.resource.data.status == 'paid'
@@ -580,12 +599,18 @@ service cloud.firestore {
           && request.resource.data.payout is number
           && request.resource.data.payout > 0
           && request.resource.data.paidAt == request.time
-          && request.resource.data.updatedAt == request.time
-          && row.type == 'email_payout'
-          && row.saleId == saleId
-          && row.uid == resource.data.uid
-          && row.amount == request.resource.data.payout
-          && row.reviewedBy == adminActor();
+          && request.resource.data.updatedAt == request.time;
+      }
+      function subAdminPayout() {
+        let payoutId = 'email_payout_' + saleId;
+        let rowPath = /databases/$(database)/documents/transactions/$(payoutId);
+        return subAdminPayoutShape()
+          && existsAfter(rowPath)
+          && getAfter(rowPath).data.get('type', '') == 'email_payout'
+          && getAfter(rowPath).data.get('saleId', '') == saleId
+          && getAfter(rowPath).data.get('uid', '') == resource.data.uid
+          && getAfter(rowPath).data.get('amount', -1) == request.resource.data.payout
+          && getAfter(rowPath).data.get('reviewedBy', '') == adminActor();
       }
 
       // A seller sees their own submission; the desk sees the whole queue.
@@ -609,19 +634,25 @@ service cloud.firestore {
         && sellerContactShape(request.resource.data)
         && request.resource.data.createdAt == request.time;
 
-      allow update: if signedIn() && (
-        // the seller adds a follow-up, answers a verification request, or
-        // refreshes the contact details the desk needs to reach them
-        (resource.data.uid == uid()
-           && (sellerAppendOnly() || sellerRepliesWithCode() || sellerContactRefresh()))
-        // a sub-admin claims, releases, or works a mail they are holding
-        || (isSubAdmin() && (subAdminClaim()
-                             || subAdminRelease()
-                             || (resource.data.claimedBy == uid()
-                                 && (subAdminProgress() || subAdminAddsContact()
-                                     || subAdminPayout()))))
-        || isAdmin()
-      );
+      // the seller adds a follow-up, answers a verification request, or
+      // refreshes the contact details the desk needs to reach them
+      allow update: if signedIn() && resource.data.uid == uid()
+        && (sellerAppendOnly() || sellerRepliesWithCode() || sellerContactRefresh());
+
+      // a sub-admin claims a mail, or hands it back
+      allow update: if isSubAdmin() && (subAdminClaim() || subAdminRelease());
+
+      // a sub-admin works the mail it is holding: ask for a code or prompt,
+      // record the outcome, save the seller's number, message the seller
+      allow update: if isSubAdmin() && resource.data.claimedBy == uid()
+        && (subAdminProgress() || subAdminAddsContact());
+
+      // and pays it. Its own statement: the row it reads only exists while a
+      // payout is being made, so it must never be resolved for the writes
+      // above — a missing row there is an error, and an error is a denial.
+      allow update: if isSubAdmin() && subAdminPayout();
+
+      allow update: if isAdmin();
 
       allow delete: if isAdmin();
     }
@@ -866,13 +897,9 @@ service cloud.firestore {
       // settled by an administrator), and the wallet write has to land on
       // exactly this balance and name this sale. A desk account therefore
       // cannot mint a balance without a mail it holds to show for it.
-      function deskPayoutEntry() {
+      function deskPayoutShape() {
         let d = request.resource.data;
         let saleId = d.get('saleId', '');
-        let sale = get(/databases/$(database)/documents/sales/$(saleId)).data;
-        let paid = getAfter(/databases/$(database)/documents/sales/$(saleId)).data;
-        let seller = get(/databases/$(database)/documents/users/$(d.get('uid', ''))).data;
-        let credited = getAfter(/databases/$(database)/documents/users/$(d.get('uid', ''))).data;
         return isSubAdmin()
           && saleId is string && saleId.size() > 0
           && txId == 'email_payout_' + saleId
@@ -889,14 +916,35 @@ service cloud.firestore {
           && d.reviewedBy == adminActor()
           && d.createdAt == request.time
           && d.reviewedAt == request.time
-          && d.updatedAt == request.time
-          && sale.uid == d.uid && sale.claimedBy == uid()
-          && sale.status == 'approved'
-          && paid.status == 'paid' && paid.payout == d.amount
-          && seller.get('referredBy', null) == null
-          && sameMoney(d.balanceAfter, seller.get('balance', 0) + d.amount)
-          && sameMoney(credited.get('balance', -1), d.balanceAfter)
-          && credited.get('lastPayoutSaleId', '') == saleId;
+          && d.updatedAt == request.time;
+      }
+      // The mail this row settles: held by the caller, approved before the
+      // write and paid by it, for the amount the row carries.
+      function deskPayoutSale() {
+        let d = request.resource.data;
+        let salePath = /databases/$(database)/documents/sales/$(d.get('saleId', 'no-sale'));
+        return exists(salePath) && existsAfter(salePath)
+          && get(salePath).data.get('uid', '') == d.get('uid', '')
+          && get(salePath).data.get('claimedBy', '') == uid()
+          && get(salePath).data.get('status', '') == 'approved'
+          && getAfter(salePath).data.get('status', '') == 'paid'
+          && getAfter(salePath).data.get('payout', -1) == d.get('amount', -2);
+      }
+      // The wallet it credits: a seller nobody invited, moved from its old
+      // balance to exactly this one, naming this sale so the users rule can
+      // tie the credit back to this row.
+      function deskPayoutWallet() {
+        let d = request.resource.data;
+        let sellerPath = /databases/$(database)/documents/users/$(d.get('uid', 'no-user'));
+        return exists(sellerPath) && existsAfter(sellerPath)
+          && get(sellerPath).data.get('referredBy', null) == null
+          && sameMoney(d.get('balanceAfter', -1),
+                       get(sellerPath).data.get('balance', 0) + d.get('amount', 0))
+          && sameMoney(getAfter(sellerPath).data.get('balance', -1), d.get('balanceAfter', -1))
+          && getAfter(sellerPath).data.get('lastPayoutSaleId', '') == d.get('saleId', 'no-sale');
+      }
+      function deskPayoutEntry() {
+        return deskPayoutShape() && deskPayoutSale() && deskPayoutWallet();
       }
 
       // Referral credits have deterministic IDs and validated source events.
@@ -1062,11 +1110,12 @@ service cloud.firestore {
       // settling an order that is otherwise entirely valid.
       allow create: if signedIn() && ownPendingRequest();
       allow create: if signedIn() && adminLedgerEntry();
-      allow create: if signedIn() && deskPayoutEntry();
       allow create: if signedIn() && adminRewardEntry();
       allow create: if signedIn() && adminServiceEntry();
       allow create: if signedIn() && adminPromotionDebit();
       allow create: if signedIn() && sellerListingFeeDebit();
+      // the desk's payout row is considered last, for the same reason
+      allow create: if signedIn() && deskPayoutEntry();
       allow update: if signedIn() && adminSettlement();
       allow delete: if false;
     }
