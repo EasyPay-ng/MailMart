@@ -89,14 +89,79 @@ jobs:
           printf '%s' "$KEY" > "$RUNNER_TEMP/firebase-key.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-key.json" >> "$GITHUB_ENV"
 
+      # A pipeline's exit status is the status of its LAST command. This step
+      # used to read
+      #
+      #     if ! npx firebase-tools deploy ... | tee log; then
+      #
+      # so the step was judged by tee, which succeeds whenever it can write a
+      # log file. A failed deploy — a 403 from a service account without the
+      # Rules Admin role, a rules file the server refuses to compile, an
+      # expired key — printed its error into a log nobody read and left a green
+      # tick behind. Production kept the old ruleset for five releases while
+      # every run reported success, and every new rule was then reported to the
+      # desk as "this account may not do that".
+      #
+      # pipefail fixes the semantics. Capturing the log into the step summary
+      # fixes the other half: the reason is now on the run page, not buried in
+      # a collapsed log that needs a GitHub session to open.
       - name: Deploy firestore.rules and firestore.indexes.json
         if: steps.guard.outputs.configured == 'true'
+        shell: bash
         # firebase-tools@14.22.0 is the version that validates these rules in
         # npm run test:rules. An older CLI on a newer Node runtime can fail
         # before the rules are ever sent, leaving production on stale rules.
         run: |
-          if ! npx --yes firebase-tools@14.22.0 deploy --only firestore:rules,firestore:indexes --project mailmartz --non-interactive 2>&1 | tee "$RUNNER_TEMP/rules-deploy.log"; then
-            echo '::error title=Firestore rules deploy failed::The rules in this commit are NOT live. If Firebase returned 403/PERMISSION_DENIED, grant the FIREBASE_SERVICE_ACCOUNT service account the Firebase Rules Admin (or Firebase Admin) role in Firebase Console -> Project settings -> Service accounts, then re-run this workflow. You can also deploy locally with npm run deploy:rules.'
+          set -o pipefail
+          status=0
+          npx --yes firebase-tools@14.22.0 deploy \
+            --only firestore:rules,firestore:indexes \
+            --project mailmartz --non-interactive 2>&1 \
+            | tee "$RUNNER_TEMP/rules-deploy.log" || status=$?
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### Firestore rules deploy FAILED (exit '"$status"')'
+              echo
+              echo 'The rules in this commit are **not live**. The database is still'
+              echo 'running the previous ruleset, so any page that depends on these'
+              echo 'rules will report `permission-denied` while this is red.'
+              echo
+              echo 'If the log below says 403 / PERMISSION_DENIED, the service account'
+              echo 'cannot write rules. Give the account behind the'
+              echo 'FIREBASE_SERVICE_ACCOUNT secret the **Firebase Rules Admin** role'
+              echo '(or Editor): Firebase Console -> Project settings -> Service'
+              echo 'accounts, then re-run this workflow.'
+              echo
+              echo '<details><summary>Deploy log (last 60 lines)</summary>'
+              echo
+              echo '```'
+              tail -n 60 "$RUNNER_TEMP/rules-deploy.log"
+              echo '```'
+              echo
+              echo '</details>'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo '::error title=Firestore rules deploy failed::The rules in this commit are NOT live; see the step summary for the deploy log.'
+            exit "$status"
+          fi
+
+      # Even a deploy that exits 0 can leave the database on an older ruleset:
+      # a key from another project authenticates and writes to the wrong
+      # project, and a ruleset published from the Firebase console takes over
+      # until something deploys again. So the workflow does not trust its own
+      # exit code — it reads the release back and compares it with the file in
+      # this commit. Green now means the two agree.
+      - name: Confirm the live ruleset is this commit's rules
+        if: steps.guard.outputs.configured == 'true'
+        shell: bash
+        run: |
+          if ! node scripts/verify-live-rules.mjs 2>&1 | tee "$RUNNER_TEMP/rules-verify.log"; then
+            {
+              echo '### Deploy succeeded, but the database is not running these rules'
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/rules-verify.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 
@@ -108,9 +173,13 @@ jobs:
         if: steps.guard.outputs.configured == 'true' && success()
         run: |
           {
-            echo "### Firestore rules and indexes deployed"
+            echo "### Firestore rules and indexes deployed, and confirmed live"
             echo
             echo 'Project: `mailmartz`'
+            echo
+            echo 'The release was read back after the deploy and contains the rules'
+            echo 'in this commit, so this green tick means the database is running'
+            echo 'these rules — not that a command exited 0.'
             echo
             echo 'Confirm from the live site with `setup-check.html`.'
           } >> "$GITHUB_STEP_SUMMARY"
