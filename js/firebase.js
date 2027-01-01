@@ -137,6 +137,29 @@ export const SALES = "sales";
 
 export const PROJECT_ID = firebaseConfig.projectId;
 
+/**
+ * The ruleset this build of the app was written against.
+ *
+ * `firestore.rules` allows a read of `rulesVersion/<this value>` and nothing
+ * else under that collection, so the read itself is the answer: empty means
+ * the deployed rules are these, permission-denied means production is still
+ * running an older file. That distinction is invisible otherwise — a rules
+ * deploy can report success while the live ruleset stays stale — and it is the
+ * difference between "this account may not do that" and "the server has not
+ * been told this account may do that yet".
+ */
+export const RULES_VERSION = "2027-01-02-desk-message";
+
+/** Resolve whether the deployed ruleset is the one this build expects. */
+export async function deployedRulesVersion() {
+  try {
+    await getDoc(doc(db, "rulesVersion", RULES_VERSION));
+    return { current: true, error: null };
+  } catch (error) {
+    return { current: false, error };
+  }
+}
+
 export const SETUP_CHECK_PAGE = "setup-check.html";
 
 const CODE_HINTS = {

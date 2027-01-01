@@ -262,7 +262,8 @@
 
 import {
     auth, db, doc, getDoc, updateDoc, serverTimestamp, signOut, onAuthStateChanged,
-    firestoreErrorHtml, firestoreErrorSummary
+    firestoreErrorHtml, firestoreErrorSummary,
+    deployedRulesVersion
 } from "./js/firebase.js";
 import { deskStatus, showAccessCheckFailure } from "./js/admin.js";
 import { formatDate, formatNaira, payEmailSale } from "./js/wallet.js";
@@ -905,6 +906,29 @@ async function explainDeskFailure(err, act, mail) {
         } catch (ignored) {
             who += " This account cannot write anything at all right now — sign out and back in, and ask the administrator to check your desk access.";
         }
+    }
+
+    /* Can this account write ANYTHING to this mail? One timestamp, no data,
+       so the answer costs nothing: an allowed write here means the account,
+       the claim and the role are all fine, and the refusal is about the field
+       that was being written. */
+    if (mail && mail.id) {
+        try {
+            await updateDoc(doc(db, "sales", mail.id), { updatedAt: serverTimestamp() });
+            who += " A plain timestamp write to this same mail was allowed, so the account and the claim are fine — it is the field being written that is refused.";
+        } catch (ignored) {
+            who += " Even a plain timestamp write to this same mail was refused, so it is the account or the claim, not the field.";
+        }
+    }
+
+    /* And the question that explains a stale database: is the ruleset running
+       here the one this page was built against? If it is not, none of the
+       above matters — the write is being judged by an older file. */
+    const rules = await deployedRulesVersion();
+    if (!rules.current) {
+        who += " The database is running an OLDER ruleset than this page: the rules deploy has not" +
+            " taken effect. An administrator must run \"Deploy Firestore rules and indexes\"" +
+            " (Actions tab) and wait for it to finish green.";
     }
     return `Firestore refused ${what} on ${mail.email || mail.id} (${code}).${who}`;
 }
