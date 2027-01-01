@@ -130,7 +130,7 @@ href="https://res.cloudinary.com/wfcrf1ps/image/upload/f_auto,q_auto,w_128/v1786
 
 import {
     auth, db, doc, getDoc, getDocs, collection, query, where, orderBy, limit,
-    onAuthStateChanged, signOut, firestoreErrorInfo
+    onAuthStateChanged, signOut, firestoreErrorInfo, RULES_VERSION
 } from "./js/firebase.js";
 import { isAdminEmail } from "./js/admin.js";
 
@@ -385,6 +385,18 @@ onAuthStateChanged(auth, async (user) => {
     await probe("Security rules deployed (settings/platform readable)", async () => {
         await getDoc(doc(db, "settings", "platform"));
         return "The signed-in read the app expects was allowed — the deployed ruleset is live.";
+    });
+
+    /* 1a. ...but WHICH ruleset? An old file also lets a signed-in account read
+       settings/platform. `firestore.rules` allows exactly one document id under
+       rulesVersion — the version this build expects — and stores nothing
+       there, so the read succeeding (with an empty answer) is the proof that
+       the rules in git are the rules in production. A rules deploy can report
+       success while the live ruleset stays stale, and then every new rule
+       looks like "this account may not do that". */
+    await probe("Security rules are the version this build expects", async () => {
+        await getDoc(doc(db, "rulesVersion", RULES_VERSION));
+        return `Deployed ruleset answers to <code>${esc(RULES_VERSION)}</code>.`;
     });
 
     /* 1b. Can a signed-in client ask "is this row already there?" — the

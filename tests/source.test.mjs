@@ -647,3 +647,25 @@ test("a mail that is missing a field still answers its rule instead of refusing 
   assert.match(rules, /changed\.hasAny\(\['status'\]\)/);
   assert.match(rules, /changed\.hasAny\(\['verificationType'\]\)/);
 });
+
+test("the deployed ruleset can be told apart from the one in git", async () => {
+  const rules = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
+  const firebase = await fs.readFile(path.join(root, "js/firebase.js"), "utf8");
+  const setup = await fs.readFile(path.join(root, "setup-check.html"), "utf8");
+  const desk = await fs.readFile(path.join(root, "subadmin-desk.html"), "utf8");
+
+  /* A rules deploy can report success while the live ruleset stays stale, and
+     then every new rule looks like "this account may not do that". One
+     document id only this file allows makes the read itself the answer: an
+     empty answer means these rules are live, permission-denied means they are
+     not. The id and the constant have to move together. */
+  const version = /export const RULES_VERSION = "([^"]+)";/.exec(firebase);
+  assert.ok(version, "the build carries a rules version");
+  assert.match(rules, new RegExp(`version == '${version[1]}'`),
+    "the rules answer to the version this build expects");
+  assert.match(rules, /match \/rulesVersion\/\{version\} \{\s*allow get: if version ==/);
+  assert.match(setup, /getDoc\(doc\(db, "rulesVersion", RULES_VERSION\)\)/);
+  assert.match(desk, /deployedRulesVersion\(\)/);
+  // The refusal must say the deploy did not take effect, not leave the desk guessing.
+  assert.match(desk, /running an OLDER ruleset than this page/);
+});

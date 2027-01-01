@@ -95,6 +95,18 @@ service cloud.firestore {
       return resource == null;
     }
 
+    // ---------- rules version --------------------------------------------
+    // One document name that only THIS file allows, and no document behind it.
+    // The answer to the read is the point: an empty answer means the rules in
+    // git are the rules in production; permission-denied means the database is
+    // still running an older ruleset. Setup Check and the mail desk read it,
+    // because "the page is new, the rules behave old" is otherwise invisible:
+    // the deploy workflow can report success and the live ruleset still be
+    // stale.
+    match /rulesVersion/{version} {
+      allow get: if version == '2027-01-02-desk-message';
+    }
+
     // ---------- money ------------------------------------------------------
     // Prices are IEEE doubles on both sides of the wire. The browser rounds its
     // quote to the nearest kobo before storing it, so the server recomputes the
