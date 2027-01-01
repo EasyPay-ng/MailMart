@@ -27,8 +27,13 @@ on:
   # ...and allow a manual run from the Actions tab at any time.
   workflow_dispatch:
 
+# Write, because a failed deploy explains itself in a commit comment. The job
+# summary is for people reading the run page; the log artifact and the raw run
+# log are served from a host that some networks cannot reach at all. The API is
+# the one place that is always readable by whoever comes to look at the commit
+# later. Nothing else in this workflow writes.
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: firestore-deploy
@@ -209,6 +214,51 @@ jobs:
             ${{ runner.temp }}/rules-verify.log
           if-no-files-found: ignore
           retention-days: 14
+
+      # Every future failure explains itself on the commit, in the order the
+      # jobs run, so the diagnosis does not depend on a browser, a log viewer
+      # or an artifact host that answers.
+      - name: Explain the failure on the commit
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          {
+            echo '### Firestore rules deploy failed'
+            echo
+            echo "Commit: \`$GITHUB_SHA\`"
+            echo
+            node -e '
+              let key;
+              try { key = JSON.parse(process.env.KEY || "{}"); }
+              catch (err) { console.log("- secret: not valid JSON (" + err.message + ")"); process.exit(0); }
+              console.log("- account: `" + (key.client_email || "(none)") + "`");
+              console.log("- project in key: `" + (key.project_id || "(none)") + "`  |  targets: `mailmartz`");
+              if (key.project_id && key.project_id !== "mailmartz") {
+                console.log("- **MISMATCH**: the key belongs to another project, so mailmartz keeps its rules.");
+              }
+            '
+            echo
+            for log in rules-deploy.log rules-verify.log; do
+              if [ -s "$RUNNER_TEMP/$log" ]; then
+                echo "<details><summary>$log</summary>"
+                echo
+                echo '```'
+                # The key is never logged, but a redaction costs nothing.
+                sed -e 's/private_key.*/[redacted]/' "$RUNNER_TEMP/$log" | tail -n 40
+                echo '```'
+                echo
+                echo '</details>'
+              fi
+            done
+            echo
+            echo "_The rules in production are the previous ruleset until this is fixed._"
+          } > "$RUNNER_TEMP/failure.md"
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -f body="$(cat "$RUNNER_TEMP/failure.md")" > /dev/null \
+            && echo "Posted the diagnosis to the commit." \
+            || echo "::warning::Could not post the diagnosis to the commit."
 
       - name: Remove credentials
         if: always()

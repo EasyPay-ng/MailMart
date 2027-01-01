@@ -703,4 +703,11 @@ test("a rules deploy cannot report success without being checked", async () => {
   assert.match(workflow, /name: rules-deploy-log/);
   assert.match(workflow, /project in key/);
   assert.match(workflow, /MISMATCH/);
+
+  /* And the diagnosis lands where a machine can read it. The job summary is
+     for people; the artifact host is not reachable from every network; the
+     commit is. A failure that only exists behind a log viewer will be
+     investigated by guesswork, which is how this cost four releases. */
+  assert.match(workflow, /commits\/\$\{\{ github\.sha \}\}\/comments/);
+  assert.match(workflow, /if: failure\(\)/);
 });
