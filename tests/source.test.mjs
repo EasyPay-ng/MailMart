@@ -672,7 +672,8 @@ test("the deployed ruleset can be told apart from the one in git", async () => {
 
 test("a rules deploy cannot report success without being checked", async () => {
   const workflow = await fs.readFile(path.join(root, ".github/workflows/deploy-firestore.yml"), "utf8");
-  const verifier = await fs.readFile(path.join(root, "scripts/verify-live-rules.mjs"), "utf8");
+  const publish = await fs.readFile(path.join(root, "scripts/deploy-rules.mjs"), "utf8");
+  const api = await fs.readFile(path.join(root, "scripts/lib/rules-api.mjs"), "utf8");
 
   /* `if ! firebase deploy ... | tee log; then` is judged by tee, which succeeds
      whenever it can write a file. That is how five deploys went green while
@@ -685,29 +686,36 @@ test("a rules deploy cannot report success without being checked", async () => {
   assert.doesNotMatch(workflow, /^\s+if ! npx[^\n]*\|\s*tee/m,
     "the deploy's exit status must not be read through a pipe to tee");
 
-  /* And the run must distrust its own exit code: read the release back from
-     the Rules API and compare it with the file in the commit. */
-  assert.match(workflow, /node scripts\/verify-live-rules\.mjs/);
-  assert.match(verifier, /releases\/cloud\.firestore/);
-  assert.match(verifier, /rulesetName/);
-  assert.match(verifier, /process\.exit\(1\)/);
-  // The version compared against is the one the app expects, not a copy.
-  assert.ok(verifier.includes('export const RULES_VERSION = "([^"]+)";'),
-    "the verifier reads the version from js/firebase.js rather than a copy");
-  assert.match(verifier, /does not contain \$\{VERSION\}/);
+  /* `firebase deploy` asks the Service Usage API whether Firestore is enabled
+     before it sends anything, and this project's service account is refused
+     there. So rules are published over the Rules API instead: create a
+     ruleset, point the release at it. Indexes may still use the CLI. */
+  assert.match(workflow, /node scripts\/deploy-rules\.mjs/);
+  // Comments quote the old command to explain it; only commands count.
+  assert.doesNotMatch(workflow, /^\s+(?:if ! )?npx[^\n]*firebase-tools[^\n]*firestore:rules/m,
+    "rules must not go through firebase-tools: its Service Usage check fails first");
+  assert.match(publish, /projects\/\$\{PROJECT\}\/rulesets/);
+  assert.match(publish, /method: "POST"/);
+  assert.match(publish, /method: "PATCH"/);
+  assert.match(api, /releases\/cloud\.firestore/);
 
-  /* The failure has to be readable afterwards, and the credentials have to say
-     which project they belong to: a key from another project deploys cleanly
-     into the wrong place and looks exactly like a stale ruleset. */
+  /* And it must distrust its own exit code: read the release back and compare
+     it with the file in this commit. */
+  assert.match(publish, /rulesetName/);
+  assert.ok(publish.includes('export const RULES_VERSION = "([^"]+)";'),
+    "the publisher reads the version from js/firebase.js rather than a copy");
+  assert.match(publish, /not contain \$\{VERSION\}/);
+  assert.match(api, /process\.exit\(1\)/);
+  // A key from another project authenticates fine and deploys to the wrong
+  // place; the public half says which project it belongs to.
+  assert.match(api, /key\.project_id !== PROJECT/);
+
+  /* The failure has to be readable afterwards. The job summary is for people,
+     the artifact host is not reachable from every network, the commit is. */
   assert.match(workflow, /actions\/upload-artifact@v4/);
   assert.match(workflow, /name: rules-deploy-log/);
   assert.match(workflow, /project in key/);
   assert.match(workflow, /MISMATCH/);
-
-  /* And the diagnosis lands where a machine can read it. The job summary is
-     for people; the artifact host is not reachable from every network; the
-     commit is. A failure that only exists behind a log viewer will be
-     investigated by guesswork, which is how this cost four releases. */
   assert.match(workflow, /commits\/\$\{\{ github\.sha \}\}\/comments/);
   assert.match(workflow, /if: failure\(\)/);
 });
