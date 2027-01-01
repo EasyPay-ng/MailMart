@@ -471,9 +471,10 @@ service cloud.firestore {
       function sellerAppendOnly() {
         return request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['submissions', 'updatedAt'])
-               && request.resource.data.submissions.size()
-                    == resource.data.submissions.size() + 1
-               && request.resource.data.submissions.hasAll(resource.data.submissions)
+               && request.resource.data.get('submissions', []).size()
+                    == resource.data.get('submissions', []).size() + 1
+               && request.resource.data.get('submissions', [])
+                    .hasAll(resource.data.get('submissions', []))
                && request.resource.data.updatedAt == request.time;
       }
 
@@ -506,13 +507,14 @@ service cloud.firestore {
         return request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['verificationValue', 'verificationStatus',
                            'verificationSubmittedAt', 'submissions', 'updatedAt'])
-               && resource.data.verificationStatus == 'requested'
-               && request.resource.data.verificationStatus == 'submitted'
-               && request.resource.data.verificationValue is string
-               && request.resource.data.verificationValue.size() <= 200
-               && request.resource.data.submissions.size()
-                    == resource.data.submissions.size() + 1
-               && request.resource.data.submissions.hasAll(resource.data.submissions)
+               && resource.data.get('verificationStatus', '') == 'requested'
+               && request.resource.data.get('verificationStatus', '') == 'submitted'
+               && request.resource.data.get('verificationValue', '') is string
+               && request.resource.data.get('verificationValue', '').size() <= 200
+               && request.resource.data.get('submissions', []).size()
+                    == resource.data.get('submissions', []).size() + 1
+               && request.resource.data.get('submissions', [])
+                    .hasAll(resource.data.get('submissions', []))
                && request.resource.data.updatedAt == request.time;
       }
 
@@ -524,7 +526,7 @@ service cloud.firestore {
           && request.resource.data.claimedBy == uid()
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['claimedBy', 'claimedByEmail', 'claimedAt', 'updatedAt'])
-          && request.resource.data.claimedAt == request.time;
+          && request.resource.data.get('claimedAt', null) == request.time;
       }
 
       function subAdminRelease() {
@@ -541,22 +543,30 @@ service cloud.firestore {
       // that mail may save the number the seller gives them — filling a blank
       // only, never overwriting a number that is already there.
       function subAdminAddsContact() {
+        // `.get()` throughout: a mail can predate these fields, and a field
+        // that is simply absent must answer the question, not refuse the
+        // write. Reading `request.resource.data.sellerPhone` directly on a
+        // mail with no number raises, and a rules error is a denial — of this
+        // write and of everything sharing its allow statement.
+        let d = request.resource.data;
         return resource.data.get('sellerPhone', '') == ''
-          && request.resource.data.diff(resource.data).affectedKeys()
+          && d.diff(resource.data).affectedKeys()
                .hasOnly(['sellerPhone', 'sellerContactBy', 'updatedAt'])
-          && request.resource.data.sellerPhone is string
-          && request.resource.data.sellerPhone.size() >= 7
-          && request.resource.data.sellerPhone.size() <= 32
-          && request.resource.data.sellerContactBy is string
-          && request.resource.data.sellerContactBy.size() <= 120
-          && request.resource.data.updatedAt == request.time;
+          && d.get('sellerPhone', '') is string
+          && d.get('sellerPhone', '').size() >= 7
+          && d.get('sellerPhone', '').size() <= 32
+          && d.get('sellerContactBy', '') is string
+          && d.get('sellerContactBy', '').size() <= 120
+          && d.updatedAt == request.time;
       }
 
       // Working a mail this sub-admin already holds: ask Google for a check,
       // ask the seller anything in their own words, then record whether it
       // worked. Nothing else on the mail may change.
       function subAdminProgress() {
-        return request.resource.data.diff(resource.data).affectedKeys()
+        let d = request.resource.data;
+        let before = resource.data;
+        return d.diff(before).affectedKeys()
                  .hasOnly(['verificationType', 'verificationStatus',
                            'verificationRequestedAt', 'verificationRequestedBy',
                            'verificationValue', 'status', 'payout',
@@ -565,19 +575,21 @@ service cloud.firestore {
                            'updatedAt'])
                // Once the money is out the mail is finished: a paid sale
                // may not be pushed back to approved/rejected.
-               && (request.resource.data.status == resource.data.status
-                   || (['approved', 'rejected'].hasAny([request.resource.data.status])
-                       && resource.data.status != 'paid'))
-               && (request.resource.data.verificationType == resource.data.verificationType
-                   || ['code', 'prompt'].hasAny([request.resource.data.verificationType]))
+               && (d.get('status', '') == before.get('status', '')
+                   || (['approved', 'rejected'].hasAny([d.get('status', '')])
+                       && before.get('status', '') != 'paid'))
+               // Asked for by `.get()`: an older mail may carry none of these
+               // fields, and asking must not raise — a raised read denies the
+               // approval or the message being written.
+               && (d.get('verificationType', '') == before.get('verificationType', '')
+                   || ['code', 'prompt'].hasAny([d.get('verificationType', '')]))
                // The desk's own question to the seller rides on the same
                // field Sales Review writes, so keep it bounded text. Only a
                // message being written is checked — an older, longer one on
                // the document never blocks recording the outcome.
-               && (!request.resource.data.diff(resource.data).affectedKeys()
-                     .hasAny(['adminReply'])
-                   || (request.resource.data.adminReply is string
-                       && request.resource.data.adminReply.size() <= 200));
+               && (!d.diff(before).affectedKeys().hasAny(['adminReply'])
+                   || (d.get('adminReply', '') is string
+                       && d.get('adminReply', '').size() <= 200));
       }
 
       // The desk pays the seller of a mail it holds. The step to `paid`
@@ -596,9 +608,9 @@ service cloud.firestore {
           && request.resource.data.status == 'paid'
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['status', 'payout', 'paidAt', 'updatedAt'])
-          && request.resource.data.payout is number
-          && request.resource.data.payout > 0
-          && request.resource.data.paidAt == request.time
+          && request.resource.data.get('payout', 0) is number
+          && request.resource.data.get('payout', 0) > 0
+          && request.resource.data.get('paidAt', null) == request.time
           && request.resource.data.updatedAt == request.time;
       }
       function subAdminPayout() {
@@ -609,7 +621,7 @@ service cloud.firestore {
           && getAfter(rowPath).data.get('type', '') == 'email_payout'
           && getAfter(rowPath).data.get('saleId', '') == saleId
           && getAfter(rowPath).data.get('uid', '') == resource.data.uid
-          && getAfter(rowPath).data.get('amount', -1) == request.resource.data.payout
+          && getAfter(rowPath).data.get('amount', -1) == request.resource.data.get('payout', -1)
           && getAfter(rowPath).data.get('reviewedBy', '') == adminActor();
       }
 
@@ -643,9 +655,15 @@ service cloud.firestore {
       allow update: if isSubAdmin() && (subAdminClaim() || subAdminRelease());
 
       // a sub-admin works the mail it is holding: ask for a code or prompt,
-      // record the outcome, save the seller's number, message the seller
+      // record the outcome, message the seller. One statement per kind of
+      // write, so saving a number (below) can never decide whether a message
+      // goes out.
       allow update: if isSubAdmin() && resource.data.claimedBy == uid()
-        && (subAdminProgress() || subAdminAddsContact());
+        && subAdminProgress();
+
+      // the number the seller gives over the phone, on a mail that has none
+      allow update: if isSubAdmin() && resource.data.claimedBy == uid()
+        && subAdminAddsContact();
 
       // and pays it. Its own statement: the row it reads only exists while a
       // payout is being made, so it must never be resolved for the writes
