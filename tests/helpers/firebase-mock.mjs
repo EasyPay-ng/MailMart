@@ -14,6 +14,7 @@ export async function createApp(seed = {}, options = {}) {
   let autoId = 0;
   let clock = 10000;
   let failPath = null;
+  const allowedCommits = new Map();   // path -> commits still permitted
   const stats = { commits: 0, retries: 0 };
   const db = {};
   const auth = { currentUser: options.user || null };
@@ -62,6 +63,9 @@ export async function createApp(seed = {}, options = {}) {
       const now = ++clock;
       for (const write of writes) {
         if (write.r.path === failPath) throw new Error("Simulated commit refusal");
+        if (allowedCommits.has(write.r.path) && allowedCommits.get(write.r.path) <= 0) {
+          throw new Error("Simulated commit refusal");
+        }
         if (write.kind === "update" && !next.has(write.r.path)) throw new Error("Missing update target");
         const previous = next.get(write.r.path);
         const data = materialize(write.value, previous, now);
@@ -70,6 +74,9 @@ export async function createApp(seed = {}, options = {}) {
       for (const write of writes) {
         store.set(write.r.path, next.get(write.r.path));
         versions.set(write.r.path, (versions.get(write.r.path) || 0) + 1);
+        if (allowedCommits.has(write.r.path)) {
+          allowedCommits.set(write.r.path, allowedCommits.get(write.r.path) - 1);
+        }
       }
       stats.commits++;
       return result;
@@ -140,7 +147,10 @@ export async function createApp(seed = {}, options = {}) {
     load, auth, stats, context, storage,
     data: (key) => structuredClone(store.get(key)),
     all: () => Object.fromEntries(structuredClone([...store])),
-    failOn: (key) => { failPath = key; }
+    failOn: (key) => { failPath = key; },
+    // Let this many commits to `key` through, then refuse the rest: the shape
+    // of a page that writes a message and then its audit fields.
+    failAfter: (key, allowed = 0) => { allowedCommits.set(key, allowed); }
   };
 }
 

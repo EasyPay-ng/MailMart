@@ -200,12 +200,35 @@ export async function messageSeller(job, text, user) {
   const message = String(text ?? "").trim();
   if (!message) throw new Error("Type the message you want the seller to see.");
 
-  await updateDoc(doc(db, SALES, job.id), {
-    adminReply: message.slice(0, 200),
-    adminReplyAt: serverTimestamp(),
-    adminReplyBy: user?.email || user?.uid || "",
-    updatedAt: serverTimestamp()
-  });
+  const ref = doc(db, SALES, job.id);
+
+  /* The question itself is the smallest write that matters: one bounded field
+     on a mail the desk is holding. Send that on its own FIRST, so a rule that
+     turns out to object to the audit fields — who sent it, and when — can
+     never stop the seller from being asked. */
+  try {
+    await updateDoc(ref, { adminReply: message.slice(0, 200) });
+  } catch (err) {
+    // Nothing reached the seller. Say which write failed, because the desk's
+    // last message ("permission denied") was the same four words for a lost
+    // claim, a lost desk flag and a rules mistake.
+    err.message = `The message itself was refused (${err.code || "permission-denied"}). ` +
+      "Nothing reached the seller.";
+    err.plainMessageRefused = true;
+    throw err;
+  }
+
+  /* Now the trail: who asked, and when. Worth having, not worth failing over —
+     the seller already has the question, and the desk card shows it. */
+  try {
+    await updateDoc(ref, {
+      adminReplyAt: serverTimestamp(),
+      adminReplyBy: user?.email || user?.uid || "",
+      updatedAt: serverTimestamp()
+    });
+  } catch (err) {
+    console.warn("The message reached the seller, but its audit fields were refused:", err);
+  }
 }
 
 /**

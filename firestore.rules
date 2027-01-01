@@ -566,7 +566,10 @@ service cloud.firestore {
                  .hasOnly(['adminReply', 'adminReplyAt', 'adminReplyBy', 'updatedAt'])
                && d.get('adminReply', '') is string
                && d.get('adminReply', '').size() >= 1
-               && d.get('adminReply', '').size() <= 200
+               // .size() counts UTF-8 bytes while the box counts characters:
+               // 200 characters can be 800 bytes. Bound the bytes, not the
+               // letters, so nothing the desk can type is refused for length.
+               && d.get('adminReply', '').size() <= 800
                && d.get('adminReplyBy', '') is string
                && d.get('adminReplyBy', '').size() <= 120;
       }
