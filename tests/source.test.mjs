@@ -612,8 +612,22 @@ test("a mail that is missing a field still answers its rule instead of refusing 
   }
   assert.deepEqual(offenders, [], "optional fields are read with .get(field, default)");
 
-  // One statement per kind of desk write: an approval or a message must not be
-  // decided by the clause that saves a phone number, and vice versa.
-  assert.match(rules, /allow update: if isSubAdmin\(\) && resource\.data\.claimedBy == uid\(\)\n\s*&& subAdminProgress\(\);/);
-  assert.match(rules, /allow update: if isSubAdmin\(\) && resource\.data\.claimedBy == uid\(\)\n\s*&& subAdminAddsContact\(\);/);
+  // One statement per kind of desk write: none of them may be decided by the
+  // clause for another.
+  for (const clause of ["subAdminProgress", "subAdminAddsContact", "subAdminMessage"]) {
+    assert.match(rules,
+      new RegExp(`allow update: if isSubAdmin\\(\\) && resource\\.data\\.claimedBy == uid\\(\\)\\n\\s*&& ${clause}\\(\\);`),
+      `${clause} has its own statement`);
+  }
+
+  // A message is four fields on a mail the desk holds, and the rule says so:
+  // nothing about status, verification or payout stands in its way.
+  const message = rules.slice(rules.indexOf("function subAdminMessage()"), rules.indexOf("function subAdminProgress()"));
+  assert.match(message, /hasOnly\(\['adminReply', 'adminReplyAt', 'adminReplyBy', 'updatedAt'\]\)/);
+  assert.doesNotMatch(message, /status|verification|payout|claimedBy/,
+    "the message statement judges only the message");
+
+  // Each judgement is made only about a field the write actually changes.
+  assert.match(rules, /changed\.hasAny\(\['status'\]\)/);
+  assert.match(rules, /changed\.hasAny\(\['verificationType'\]\)/);
 });

@@ -560,34 +560,44 @@ service cloud.firestore {
           && d.updatedAt == request.time;
       }
 
+      function subAdminMessage() {
+        let d = request.resource.data;
+        return d.diff(resource.data).affectedKeys()
+                 .hasOnly(['adminReply', 'adminReplyAt', 'adminReplyBy', 'updatedAt'])
+               && d.get('adminReply', '') is string
+               && d.get('adminReply', '').size() >= 1
+               && d.get('adminReply', '').size() <= 200
+               && d.get('adminReplyBy', '') is string
+               && d.get('adminReplyBy', '').size() <= 120;
+      }
+
       // Working a mail this sub-admin already holds: ask Google for a check,
       // ask the seller anything in their own words, then record whether it
       // worked. Nothing else on the mail may change.
       function subAdminProgress() {
         let d = request.resource.data;
         let before = resource.data;
-        return d.diff(before).affectedKeys()
+        let changed = d.diff(before).affectedKeys();
+        return changed
                  .hasOnly(['verificationType', 'verificationStatus',
                            'verificationRequestedAt', 'verificationRequestedBy',
                            'verificationValue', 'status', 'payout',
                            'rejectionReason', 'reviewedBy', 'reviewedAt',
                            'adminReply', 'adminReplyAt', 'adminReplyBy',
                            'updatedAt'])
-               // Once the money is out the mail is finished: a paid sale
-               // may not be pushed back to approved/rejected.
-               && (d.get('status', '') == before.get('status', '')
+               // Each rule below judges the field only when that field is part
+               // of the write. A field nobody is touching — present, absent or
+               // in some older shape — decides nothing.
+               // Once the money is out the mail is finished: a paid sale may
+               // not be pushed back to approved/rejected.
+               && (!changed.hasAny(['status'])
                    || (['approved', 'rejected'].hasAny([d.get('status', '')])
                        && before.get('status', '') != 'paid'))
-               // Asked for by `.get()`: an older mail may carry none of these
-               // fields, and asking must not raise — a raised read denies the
-               // approval or the message being written.
-               && (d.get('verificationType', '') == before.get('verificationType', '')
+               && (!changed.hasAny(['verificationType'])
                    || ['code', 'prompt'].hasAny([d.get('verificationType', '')]))
-               // The desk's own question to the seller rides on the same
-               // field Sales Review writes, so keep it bounded text. Only a
-               // message being written is checked — an older, longer one on
-               // the document never blocks recording the outcome.
-               && (!d.diff(before).affectedKeys().hasAny(['adminReply'])
+               // The desk's own question to the seller rides on the same field
+               // Sales Review writes, so keep it bounded text.
+               && (!changed.hasAny(['adminReply'])
                    || (d.get('adminReply', '') is string
                        && d.get('adminReply', '').size() <= 200));
       }
@@ -660,6 +670,13 @@ service cloud.firestore {
       // goes out.
       allow update: if isSubAdmin() && resource.data.claimedBy == uid()
         && subAdminProgress();
+
+      // A message to the seller is the simplest write the desk makes: a
+      // bounded question on a mail it is holding, and nothing else. It gets
+      // its own statement for exactly that reason — nothing about the status,
+      // the verification or a payout can stand in its way.
+      allow update: if isSubAdmin() && resource.data.claimedBy == uid()
+        && subAdminMessage();
 
       // the number the seller gives over the phone, on a mail that has none
       allow update: if isSubAdmin() && resource.data.claimedBy == uid()

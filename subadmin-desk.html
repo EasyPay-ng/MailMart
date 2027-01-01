@@ -856,6 +856,46 @@ function renderPresence() {
 /* ------------------------------------------------------------------ */
 /* actions                                                             */
 /* ------------------------------------------------------------------ */
+const DESK_ACTIONS = {
+    "reveal": "showing the password",
+    "release": "handing the mail back",
+    "ask-code": "asking for a code",
+    "ask-prompt": "asking for a prompt",
+    "save-phone": "saving the number",
+    "message": "sending your message to the seller",
+    "approve": "approving the mail",
+    "reject": "rejecting the mail",
+    "credit": "crediting the seller's wallet"
+};
+
+/**
+ * Firestore's refusal says only "Missing or insufficient permissions." — the
+ * same sentence whether the account lost its desk flag, the mail changed hands
+ * while the page was open, or a rule is wrong. Add what is actually known: the
+ * action, the mail, and who the database says is holding it now.
+ */
+async function explainDeskFailure(err, act, mail) {
+    const code = String((err && err.code) || "");
+    const what = DESK_ACTIONS[act] || act || "that change";
+    const base = err && err.message ? err.message : "Could not update that mail.";
+    if (!code.includes("permission-denied")) return base;
+
+    let who = "";
+    try {
+        const snap = await getDoc(doc(db, "sales", mail.id));
+        if (!snap.exists()) {
+            who = " That mail is no longer in the database.";
+        } else if (me && snap.data().claimedBy !== me.uid) {
+            const holder = snap.data().claimedByEmail || "another account";
+            who = ` ${holder} is holding this mail now — take it again from the queue.`;
+        } else {
+            who = " Firestore still shows you holding it, so the rules refused it: tell the administrator.";
+        }
+    } catch (ignored) {
+        who = "";
+    }
+    return `Firestore refused ${what} on ${mail.email || mail.id} (${code}).${who}`;
+}
 $("queueList").addEventListener("click", async (e) => {
     const btn = e.target.closest("button[data-act]");
     if (!btn || btn.dataset.act !== "claim") return;
@@ -983,7 +1023,7 @@ $("workList").addEventListener("click", async (e) => {
         }
     } catch (err) {
         console.error(err);
-        alert(err.message || "Could not update that mail.");
+        alert(mail ? await explainDeskFailure(err, act, mail) : (err.message || "Could not update that mail."));
     }
 });
 
