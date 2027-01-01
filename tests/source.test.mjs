@@ -539,7 +539,7 @@ test("the mail desk approves and credits the seller it is holding, on evidence t
   assert.match(rules, /sameMoney\(d\.balance, getAfter\(rowPath\)\.data\.get\('balanceAfter', -1\)\)/,
     "the wallet write must land on the balance the ledger row produced");
   // A paid mail is finished business: the desk cannot reopen it.
-  assert.match(rules, /resource\.data\.status != 'paid'\)\)/);
+  assert.match(rules, /before\.get\('status', ''\) != 'paid'/);
 });
 
 test("no rules clause lets a document that is not there decide somebody else's write", async () => {
@@ -577,4 +577,43 @@ test("no rules clause lets a document that is not there decide somebody else's w
   // The desk's own ledger row is the last kind considered, so a payout that is
   // not happening cannot stand in the way of an administrator's row.
   assert.ok(rules.indexOf("&& deskPayoutEntry();") > rules.indexOf("&& sellerListingFeeDebit();"));
+});
+
+test("a mail that is missing a field still answers its rule instead of refusing the write", async () => {
+  const rules = await fs.readFile(path.join(root, "firestore.rules"), "utf8");
+  const sales = rules
+    .slice(rules.indexOf("match /sales/{saleId}"), rules.indexOf("// ---------- presence"))
+    // Comments describe the trap; `create` is where those keys are required.
+    .split("\n").filter((line) => !line.trim().startsWith("//")).join("\n")
+    .replace(/allow create: if [\s\S]*?;\n/g, "");
+
+  /* `request.resource.data.sellerPhone` on a mail that has no number raises,
+     and a raised read denies. That is exactly how "Ask the seller for
+     something" failed while crediting worked: the message statement also
+     resolved the save-a-number clause, that mail carried no sellerPhone, the
+     read errored, and the whole statement was refused.
+
+     These fields are all optional — a mail submitted before the field existed
+     simply has none of them — so each is read with `.get(field, default)`.
+     Fields the create rule requires (uid, status, claimedBy, submissions,
+     updatedAt, createdAt) may be read directly. */
+  const optional = [
+    "sellerPhone", "sellerContactBy", "verificationType", "verificationStatus",
+    "verificationRequestedAt", "verificationRequestedBy", "verificationValue",
+    "adminReply", "adminReplyAt", "adminReplyBy", "payout", "paidAt",
+    "rejectionReason", "reviewedBy", "reviewedAt"
+  ];
+  const offenders = [];
+  for (const field of optional) {
+    const direct = new RegExp(`(?:resource|request\\.resource)\\.data\\.${field}\\b`, "g");
+    for (const match of sales.matchAll(direct)) {
+      offenders.push(`${field} at sales offset ${match.index}`);
+    }
+  }
+  assert.deepEqual(offenders, [], "optional fields are read with .get(field, default)");
+
+  // One statement per kind of desk write: an approval or a message must not be
+  // decided by the clause that saves a phone number, and vice versa.
+  assert.match(rules, /allow update: if isSubAdmin\(\) && resource\.data\.claimedBy == uid\(\)\n\s*&& subAdminProgress\(\);/);
+  assert.match(rules, /allow update: if isSubAdmin\(\) && resource\.data\.claimedBy == uid\(\)\n\s*&& subAdminAddsContact\(\);/);
 });
