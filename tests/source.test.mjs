@@ -669,3 +669,30 @@ test("the deployed ruleset can be told apart from the one in git", async () => {
   // The refusal must say the deploy did not take effect, not leave the desk guessing.
   assert.match(desk, /running an OLDER ruleset than this page/);
 });
+
+test("a rules deploy cannot report success without being checked", async () => {
+  const workflow = await fs.readFile(path.join(root, ".github/workflows/deploy-firestore.yml"), "utf8");
+  const verifier = await fs.readFile(path.join(root, "scripts/verify-live-rules.mjs"), "utf8");
+
+  /* `if ! firebase deploy ... | tee log; then` is judged by tee, which succeeds
+     whenever it can write a file. That is how five deploys went green while
+     production kept an older ruleset, and how every new rule reached the desk
+     as "this account may not do that". The status of a pipeline has to be the
+     status of the deploy. */
+  assert.match(workflow, /set -o pipefail/);
+  // Only real commands count: the comment above the step quotes the old line
+  // to explain it, and that quotation is not a command.
+  assert.doesNotMatch(workflow, /^\s+if ! npx[^\n]*\|\s*tee/m,
+    "the deploy's exit status must not be read through a pipe to tee");
+
+  /* And the run must distrust its own exit code: read the release back from
+     the Rules API and compare it with the file in the commit. */
+  assert.match(workflow, /node scripts\/verify-live-rules\.mjs/);
+  assert.match(verifier, /releases\/cloud\.firestore/);
+  assert.match(verifier, /rulesetName/);
+  assert.match(verifier, /process\.exit\(1\)/);
+  // The version compared against is the one the app expects, not a copy.
+  assert.ok(verifier.includes('export const RULES_VERSION = "([^"]+)";'),
+    "the verifier reads the version from js/firebase.js rather than a copy");
+  assert.match(verifier, /does not contain \$\{VERSION\}/);
+});
