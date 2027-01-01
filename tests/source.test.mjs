@@ -697,6 +697,9 @@ test("a rules deploy cannot report success without being checked", async () => {
   assert.match(publish, /projects\/\$\{PROJECT\}\/rulesets/);
   assert.match(publish, /method: "POST"/);
   assert.match(publish, /method: "PATCH"/);
+  // UpdateRelease takes { release, updateMask }; flat, it is a 400 and the
+  // ruleset is created but never released.
+  assert.match(publish, /release: \{ name: RELEASE, rulesetName \}, updateMask: "rulesetName"/);
   assert.match(api, /releases\/cloud\.firestore/);
 
   /* And it must distrust its own exit code: read the release back and compare

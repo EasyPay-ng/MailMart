@@ -66,10 +66,14 @@ if (!created.ok) {
 const rulesetName = created.body.name;
 console.log(`Created:     ${rulesetName}`);
 
-/* 2. Point the release at it. This is the step that changes production. */
+/* 2. Point the release at it. This is the step that changes production.
+   UpdateRelease takes a wrapper, not the release itself: the fields to change
+   go under `release`, and `updateMask` says which of them to touch. Sent flat,
+   the API answers 400 "Unknown name rulesetName: Cannot find field" and the
+   ruleset is created but never released. */
 const updated = await call(`${base}/${RELEASE}`, token, {
   method: "PATCH",
-  body: { name: RELEASE, rulesetName },
+  body: { release: { name: RELEASE, rulesetName }, updateMask: "rulesetName" },
 });
 if (!updated.ok) {
   fail(
