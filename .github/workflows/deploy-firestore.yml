@@ -11,8 +11,37 @@ name: Deploy Firestore rules and indexes
 # deny-all ruleset, which refuses every read and write from every page).
 #
 # That mismatch is easy to miss: editing firestore.rules, committing, and
-# watching Pages go green looks exactly like a successful deploy. This
-# workflow closes the gap so the rules in git are the rules in production.
+# watching Pages go green looks exactly like a successful deploy. This workflow
+# closes the gap so the rules in git are the rules in production.
+#
+# What it took to close it
+# ------------------------
+# This workflow used to run
+#
+#     if ! npx firebase-tools deploy --only firestore:rules,... | tee log; then
+#
+# A pipeline's exit status is the status of its LAST command, and the last
+# command is tee, which succeeds whenever it can open a file. So every failure
+# below was printed into a log nobody read and then reported as a green tick:
+#
+#   * `firebase deploy`'s first act is to ask the Service Usage API whether the
+#     Firestore API is enabled. The project's service account
+#     (firebase-adminsdk-fbsvc@) can write rules but cannot read service
+#     enablement, so it got 403 there and died before sending a single rule.
+#       Error: Request to https://serviceusage.googleapis.com/v1/projects/
+#       mailmartz/services/firestore.googleapis.com had HTTP Error: 403
+#
+# Five releases of rules never reached production while five green runs said
+# they had, and the desk reported every new rule as "this account may not do
+# that" — which was true, and useless.
+#
+# So the rules are no longer published through the CLI at all. The Firebase
+# Rules API takes a ruleset and a release directly, with no Service Usage call
+# in the path, and the script that publishes also reads the release back and
+# compares it with this commit. Green means the two agree, because the workflow
+# checks rather than believing its own exit code. Indexes still go through the
+# CLI — they cannot be expressed through that API — and are reported as
+# unfinished rather than allowed to block the rules.
 
 on:
   # Deploy whenever the rules or indexes actually change on main.
@@ -23,6 +52,8 @@ on:
       - firestore.indexes.json
       - firebase.json
       - .firebaserc
+      - js/firebase.js
+      - scripts/**
       - .github/workflows/deploy-firestore.yml
   # ...and allow a manual run from the Actions tab at any time.
   workflow_dispatch:
@@ -102,7 +133,7 @@ jobs:
               try { key = JSON.parse(process.env.KEY); }
               catch (err) {
                 console.log("- the secret is **not valid JSON**: " + err.message);
-                console.log("- `firebase deploy` cannot use it; the rules will not deploy.");
+                console.log("- no deploy can use it; the rules will not deploy.");
                 process.exit(0);
               }
               console.log("- account: `" + (key.client_email || "(missing client_email)") + "`");
@@ -125,99 +156,87 @@ jobs:
           printf '%s' "$KEY" > "$RUNNER_TEMP/firebase-key.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-key.json" >> "$GITHUB_ENV"
 
-      # A pipeline's exit status is the status of its LAST command. This step
-      # used to read
+      # Two calls on the Rules API: create a ruleset from this commit's
+      # firestore.rules, point the cloud.firestore release at it. Then read the
+      # release back and check that the ruleset it names contains the version
+      # this build expects. No CLI, and no Service Usage check in the path.
       #
-      #     if ! npx firebase-tools deploy ... | tee log; then
-      #
-      # so the step was judged by tee, which succeeds whenever it can write a
-      # log file. A failed deploy — a 403 from a service account without the
-      # Rules Admin role, a rules file the server refuses to compile, an
-      # expired key — printed its error into a log nobody read and left a green
-      # tick behind. Production kept the old ruleset for five releases while
-      # every run reported success, and every new rule was then reported to the
-      # desk as "this account may not do that".
-      #
-      # pipefail fixes the semantics. Capturing the log into the step summary
-      # fixes the other half: the reason is now on the run page, not buried in
-      # a collapsed log that needs a GitHub session to open.
-      - name: Deploy firestore.rules and firestore.indexes.json
+      # pipefail, because the step is judged by the deploy and not by tee.
+      - name: Publish firestore.rules and confirm it is live
         if: steps.guard.outputs.configured == 'true'
         shell: bash
-        # firebase-tools@14.22.0 is the version that validates these rules in
-        # npm run test:rules. An older CLI on a newer Node runtime can fail
-        # before the rules are ever sent, leaving production on stale rules.
         run: |
           set -o pipefail
           status=0
-          npx --yes firebase-tools@14.22.0 deploy \
-            --only firestore:rules,firestore:indexes \
-            --project mailmartz --non-interactive 2>&1 \
-            | tee "$RUNNER_TEMP/rules-deploy.log" || status=$?
+          node scripts/deploy-rules.mjs 2>&1 | tee "$RUNNER_TEMP/rules-deploy.log" || status=$?
           if [ "$status" -ne 0 ]; then
             {
-              echo '### Firestore rules deploy FAILED (exit '"$status"')'
+              echo '### Firestore rules deploy FAILED'
               echo
               echo 'The rules in this commit are **not live**. The database is still'
-              echo 'running the previous ruleset, so any page that depends on these'
-              echo 'rules will report `permission-denied` while this is red.'
-              echo
-              echo 'If the log below says 403 / PERMISSION_DENIED, the service account'
-              echo 'cannot write rules. Give the account behind the'
-              echo 'FIREBASE_SERVICE_ACCOUNT secret the **Firebase Rules Admin** role'
-              echo '(or Editor): Firebase Console -> Project settings -> Service'
-              echo 'accounts, then re-run this workflow.'
-              echo
-              echo '<details><summary>Deploy log (last 60 lines)</summary>'
-              echo
-              echo '```'
-              tail -n 60 "$RUNNER_TEMP/rules-deploy.log"
-              echo '```'
-              echo
-              echo '</details>'
+              echo 'running the previous ruleset, so pages that depend on these rules'
+              echo 'report `permission-denied` while this is red. The deploy log follows'
+              echo 'in the commit comment on this run as well.'
             } >> "$GITHUB_STEP_SUMMARY"
-            echo '::error title=Firestore rules deploy failed::The rules in this commit are NOT live; see the step summary for the deploy log.'
+            echo '::error title=Firestore rules deploy failed::The rules in this commit are NOT live; see the step summary and the commit comment.'
             exit "$status"
           fi
 
-      # Even a deploy that exits 0 can leave the database on an older ruleset:
-      # a key from another project authenticates and writes to the wrong
-      # project, and a ruleset published from the Firebase console takes over
-      # until something deploys again. So the workflow does not trust its own
-      # exit code — it reads the release back and compares it with the file in
-      # this commit. Green now means the two agree.
-      - name: Confirm the live ruleset is this commit's rules
+      # Composite indexes cannot be published through the Rules API, so they
+      # still need the CLI — and the CLI still asks the Service Usage API first.
+      # That is the same 403 as above. It must not take the rules down with it:
+      # an index that does not exist makes one query slow and one page show a
+      # "create this index" link, while stale rules make the desk unable to
+      # work at all. So this is reported, not fatal, and reported out loud.
+      - name: Deploy composite indexes (best effort)
         if: steps.guard.outputs.configured == 'true'
         shell: bash
         run: |
-          if ! node scripts/verify-live-rules.mjs 2>&1 | tee "$RUNNER_TEMP/rules-verify.log"; then
+          set -o pipefail
+          status=0
+          npx --yes firebase-tools@14.22.0 deploy --only firestore:indexes \
+            --project mailmartz --non-interactive 2>&1 \
+            | tee "$RUNNER_TEMP/indexes-deploy.log" || status=$?
+          if [ "$status" -ne 0 ]; then
             {
-              echo '### Deploy succeeded, but the database is not running these rules'
+              echo '### Composite indexes were NOT updated (rules were)'
+              echo
+              echo 'The rules were published and confirmed live by the step above.'
+              echo 'Indexes go through `firebase deploy`, whose first act is to ask the'
+              echo 'Service Usage API whether the Firestore API is enabled. A service'
+              echo 'account without `serviceusage.services.get` is refused there and'
+              echo 'stops before sending an index:'
               echo
               echo '```'
-              cat "$RUNNER_TEMP/rules-verify.log"
+              sed -e 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/indexes-deploy.log" \
+                | grep -iE 'error|403|permission' | head -n 5 || true
               echo '```'
+              echo
+              echo 'Grant the service account **Service Usage Viewer**'
+              echo '(`roles/serviceusage.serviceUsageViewer`) or Firebase Admin to fix'
+              echo 'this step. It does not block the desk: a missing index surfaces as'
+              echo '`failed-precondition` on the one query that needs it, with a link'
+              echo 'that creates it.'
             } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
+            echo '::warning::Composite indexes were not updated; the rules were.'
           fi
 
       # A failure whose reason only exists inside a collapsed log that needs a
       # GitHub session to open is a failure that will be investigated twice.
-      # The log is an artifact, so `gh run download` can read it from anywhere.
-      - name: Keep the deploy log
+      - name: Keep the deploy logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: rules-deploy-log
           path: |
             ${{ runner.temp }}/rules-deploy.log
-            ${{ runner.temp }}/rules-verify.log
+            ${{ runner.temp }}/indexes-deploy.log
           if-no-files-found: ignore
           retention-days: 14
 
-      # Every future failure explains itself on the commit, in the order the
-      # jobs run, so the diagnosis does not depend on a browser, a log viewer
-      # or an artifact host that answers.
+      # Every future failure explains itself on the commit, so the diagnosis
+      # does not depend on a browser, a log viewer or an artifact host that
+      # answers. This is the only write outside Firestore's rules.
       - name: Explain the failure on the commit
         if: failure()
         env:
@@ -240,13 +259,15 @@ jobs:
               }
             '
             echo
-            for log in rules-deploy.log rules-verify.log; do
+            for log in rules-deploy.log indexes-deploy.log; do
               if [ -s "$RUNNER_TEMP/$log" ]; then
                 echo "<details><summary>$log</summary>"
                 echo
                 echo '```'
-                # The key is never logged, but a redaction costs nothing.
-                sed -e 's/private_key.*/[redacted]/' "$RUNNER_TEMP/$log" | tail -n 40
+                # The key is never logged, and the escape codes the CLI emits
+                # are noise in a comment. Both are cheap to remove.
+                sed -e 's/private_key.*/[redacted]/' -e 's/\x1b\[[0-9;]*m//g' \
+                  "$RUNNER_TEMP/$log" | tail -n 40
                 echo '```'
                 echo
                 echo '</details>'
@@ -268,13 +289,13 @@ jobs:
         if: steps.guard.outputs.configured == 'true' && success()
         run: |
           {
-            echo "### Firestore rules and indexes deployed, and confirmed live"
+            echo "### Firestore rules deployed, and confirmed live"
             echo
             echo 'Project: `mailmartz`'
             echo
-            echo 'The release was read back after the deploy and contains the rules'
-            echo 'in this commit, so this green tick means the database is running'
-            echo 'these rules — not that a command exited 0.'
+            echo 'The release was read back after publishing and names a ruleset'
+            echo 'containing the rules in this commit, so this green tick means the'
+            echo 'database is running these rules — not that a command exited 0.'
             echo
             echo 'Confirm from the live site with `setup-check.html`.'
           } >> "$GITHUB_STEP_SUMMARY"
