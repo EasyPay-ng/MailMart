@@ -79,6 +79,37 @@ jobs:
           fi
           echo "configured=true" >> "$GITHUB_OUTPUT"
 
+      # Which credentials are these, really? A key from another project
+      # authenticates perfectly well and writes to the wrong project, and the
+      # only symptom is a page that keeps saying "permission-denied". The
+      # public half of the key names its project and its account; neither is a
+      # secret, so both go in the summary.
+      - name: Say which account will deploy
+        if: steps.guard.outputs.configured == 'true'
+        env:
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          {
+            echo '### Deploying with'
+            echo
+            node -e '
+              let key;
+              try { key = JSON.parse(process.env.KEY); }
+              catch (err) {
+                console.log("- the secret is **not valid JSON**: " + err.message);
+                console.log("- `firebase deploy` cannot use it; the rules will not deploy.");
+                process.exit(0);
+              }
+              console.log("- account: `" + (key.client_email || "(missing client_email)") + "`");
+              console.log("- project in key: `" + (key.project_id || "(missing project_id)") + "`");
+              console.log("- targets project: `mailmartz`");
+              if (key.project_id && key.project_id !== "mailmartz") {
+                console.log("- **MISMATCH** — this key belongs to another project. Whatever it");
+                console.log("  deploys goes there, and mailmartz keeps its current rules.");
+              }
+            '
+          } >> "$GITHUB_STEP_SUMMARY"
+
       # Written to a file rather than passed inline so the key never appears in
       # a command line or a log.
       - name: Write service-account credentials
@@ -164,6 +195,20 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+
+      # A failure whose reason only exists inside a collapsed log that needs a
+      # GitHub session to open is a failure that will be investigated twice.
+      # The log is an artifact, so `gh run download` can read it from anywhere.
+      - name: Keep the deploy log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rules-deploy-log
+          path: |
+            ${{ runner.temp }}/rules-deploy.log
+            ${{ runner.temp }}/rules-verify.log
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Remove credentials
         if: always()
