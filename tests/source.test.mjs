@@ -695,4 +695,12 @@ test("a rules deploy cannot report success without being checked", async () => {
   assert.ok(verifier.includes('export const RULES_VERSION = "([^"]+)";'),
     "the verifier reads the version from js/firebase.js rather than a copy");
   assert.match(verifier, /does not contain \$\{VERSION\}/);
+
+  /* The failure has to be readable afterwards, and the credentials have to say
+     which project they belong to: a key from another project deploys cleanly
+     into the wrong place and looks exactly like a stale ruleset. */
+  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.match(workflow, /name: rules-deploy-log/);
+  assert.match(workflow, /project in key/);
+  assert.match(workflow, /MISMATCH/);
 });
