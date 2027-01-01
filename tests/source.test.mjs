@@ -525,6 +525,19 @@ test("the mail desk approves and credits the seller it is holding, on evidence t
   assert.match(wallet, /const applyReferralReward = fromDesk \? \(\) => \{\} : await prepareEmailReferralReward/);
   assert.match(wallet, /const applyLifetime = fromDesk \? \(\) => \{\} : await prepareLifetimeReferral/);
 
+  // A message goes out as one bounded field, and its audit trail is a second,
+  // best-effort write: a rule that objects to the trail must not silence the
+  // desk. The seller's page still renders `adminReply`.
+  const emaildesk = await fs.readFile(path.join(root, "js/emaildesk.js"), "utf8");
+  const messageFn = emaildesk.slice(emaildesk.indexOf("export async function messageSeller"),
+    emaildesk.indexOf("export async function saveSellerPhone"));
+  const firstWrite = messageFn.slice(messageFn.indexOf("await updateDoc"), messageFn.indexOf("} catch"));
+  assert.match(firstWrite, /\{ adminReply: message\.slice\(0, 200\) \}/,
+    "the message is written on its own, first");
+  assert.ok(messageFn.indexOf("adminReply: message") < messageFn.indexOf("adminReplyAt"),
+    "the message precedes its audit fields");
+  assert.match(messageFn, /plainMessageRefused = true/);
+
   // Every write a desk payout makes is tied to the mail it is holding: the
   // sale step needs the ledger row and the amount, the ledger row needs the
   // sale, the wallet and the balance it produced, and the wallet needs a sale
@@ -624,6 +637,9 @@ test("a mail that is missing a field still answers its rule instead of refusing 
   // nothing about status, verification or payout stands in its way.
   const message = rules.slice(rules.indexOf("function subAdminMessage()"), rules.indexOf("function subAdminProgress()"));
   assert.match(message, /hasOnly\(\['adminReply', 'adminReplyAt', 'adminReplyBy', 'updatedAt'\]\)/);
+  // .size() counts UTF-8 bytes, so the bound has to be in bytes: a 200-letter
+  // box can hold 800 bytes, and a rule that counts letters refuses it.
+  assert.match(message, /size\(\) <= 800/);
   assert.doesNotMatch(message, /status|verification|payout|claimedBy/,
     "the message statement judges only the message");
 

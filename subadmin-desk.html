@@ -880,6 +880,9 @@ async function explainDeskFailure(err, act, mail) {
     const base = err && err.message ? err.message : "Could not update that mail.";
     if (!code.includes("permission-denied")) return base;
 
+    /* Three different problems answer with the same words, so measure instead
+       of guessing: is the mail still ours, and can this account write anything
+       at all? */
     let who = "";
     try {
         const snap = await getDoc(doc(db, "sales", mail.id));
@@ -889,10 +892,19 @@ async function explainDeskFailure(err, act, mail) {
             const holder = snap.data().claimedByEmail || "another account";
             who = ` ${holder} is holding this mail now — take it again from the queue.`;
         } else {
-            who = " Firestore still shows you holding it, so the rules refused it: tell the administrator.";
+            who = " Firestore still shows you holding this mail.";
         }
     } catch (ignored) {
         who = "";
+    }
+
+    if (who && me) {
+        try {
+            await heartbeat(me);
+            who += " This account can still write (the presence check-in landed), so it is a rule about this mail.";
+        } catch (ignored) {
+            who += " This account cannot write anything at all right now — sign out and back in, and ask the administrator to check your desk access.";
+        }
     }
     return `Firestore refused ${what} on ${mail.email || mail.id} (${code}).${who}`;
 }
